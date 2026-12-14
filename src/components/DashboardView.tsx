@@ -1,0 +1,333 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  CalendarCheck,
+  CalendarDays,
+  IndianRupee,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { apiRequest, ApiError } from '../lib/api';
+import type {
+  ActiveRoute,
+  AppSettings,
+  DashboardPayload,
+  DepartmentItem,
+  EmployeeRow,
+} from '../types/app';
+import {
+  formatCurrency,
+  formatDisplayDate,
+  getTodayIsoDate,
+} from '../utils/attendanceLogic';
+import { EmployeeFormModal } from './EmployeeFormModal';
+
+interface DashboardViewProps {
+  settings: AppSettings;
+  departments: DepartmentItem[];
+  onNavigate: (route: ActiveRoute) => void;
+  onNotify: (type: 'success' | 'error', text: string) => void;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  settings,
+  departments,
+  onNavigate,
+  onNotify,
+}) => {
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayIsoDate());
+  const [data, setData] = useState<DashboardPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+
+  const loadDashboard = useCallback(async (dateStr: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const payload = await apiRequest<DashboardPayload>(
+        `/api/dashboard?date=${encodeURIComponent(dateStr)}`,
+      );
+      setData(payload);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard(selectedDate);
+  }, [selectedDate, loadDashboard]);
+
+  const handleEmployeeAdded = (emp: EmployeeRow) => {
+    onNotify('success', `Added ${emp.name} (${emp.employeeCode}) to ${emp.departmentName}.`);
+    loadDashboard(selectedDate);
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Header & Controls */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0B192C] tracking-tight">
+            {settings.hotelName} Operations Overview
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Daily attendance, department headcount, and {settings.currencySymbol}
+            {settings.dailyIncentiveAmount} daily incentive summary for{' '}
+            <span className="font-medium text-slate-800">
+              {formatDisplayDate(selectedDate, settings.dateFormat)}
+            </span>
+            {data ? ` · Reporting Year ${data.reportingYear.shortLabel}` : ''}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
+            <CalendarDays className="w-4 h-4 text-slate-500" />
+            <label htmlFor="dashboard-date" className="sr-only">
+              Select Dashboard Date
+            </label>
+            <input
+              id="dashboard-date"
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="text-sm font-mono-num text-[#0B192C] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Add Employee</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onNavigate({ page: 'daily-attendance', date: selectedDate })
+            }
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <CalendarCheck className="w-4 h-4" />
+            <span>Mark Daily Attendance</span>
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* 7 Required Summary Cards */}
+      <section aria-label="Attendance and Incentive Summary">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>Total Employees</span>
+              <Users className="w-4 h-4 text-slate-400" />
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-[#0B192C] mt-2">
+              {loading ? '—' : data?.summary.totalEmployees ?? 0}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Active staff{data && data.summary.archivedEmployees > 0
+                ? ` · ${data.summary.archivedEmployees} archived`
+                : ' across 7 departments'}
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-emerald-700 text-xs font-medium">
+              <span>Today&apos;s Present</span>
+              <span className="font-mono-num">PRESENT</span>
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-emerald-700 mt-2">
+              {loading ? '—' : data?.summary.todayPresent ?? 0}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Eligible for {settings.currencySymbol}
+              {settings.dailyIncentiveAmount} daily incentive
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-amber-700 text-xs font-medium">
+              <span>Today&apos;s Leave</span>
+              <span className="font-mono-num">LEAVE</span>
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-amber-700 mt-2">
+              {loading ? '—' : data?.summary.todayLeave ?? 0}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Approved leave · {settings.currencySymbol}0 incentive
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-red-700 text-xs font-medium">
+              <span>Today&apos;s Absent</span>
+              <span className="font-mono-num">ABSENT</span>
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-red-700 mt-2">
+              {loading ? '—' : data?.summary.todayAbsent ?? 0}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Unscheduled absence · {settings.currencySymbol}0 incentive
+            </p>
+          </div>
+        </div>
+
+        {/* Row 2: 3 Incentive Ledger Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          <div className="bg-[#0B192C] text-white rounded-xl p-5 border border-[#13294B]">
+            <div className="flex items-center justify-between text-slate-300 text-xs font-medium">
+              <span>Today&apos;s Incentive Amount</span>
+              <IndianRupee className="w-4 h-4 text-[#C89B3C]" />
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-white mt-2">
+              {loading
+                ? '—'
+                : formatCurrency(
+                    data?.summary.todayIncentive ?? 0,
+                    settings.currencySymbol,
+                  )}
+            </p>
+            <p className="text-xs text-slate-300 mt-1.5">
+              Calculated from actual Present records on{' '}
+              {formatDisplayDate(selectedDate, settings.dateFormat)}
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>Current Month Incentive Amount</span>
+              <IndianRupee className="w-4 h-4 text-slate-400" />
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-[#0B192C] mt-2">
+              {loading
+                ? '—'
+                : formatCurrency(
+                    data?.summary.currentMonthIncentive ?? 0,
+                    settings.currencySymbol,
+                  )}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Cumulative earned incentive for the selected calendar month
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+              <span>Total Yearly Incentive Amount</span>
+              <IndianRupee className="w-4 h-4 text-slate-400" />
+            </div>
+            <p className="font-mono-num text-3xl font-bold text-[#0B192C] mt-2">
+              {loading
+                ? '—'
+                : formatCurrency(
+                    data?.summary.totalYearlyIncentive ?? 0,
+                    settings.currencySymbol,
+                  )}
+            </p>
+            <p className="text-xs text-slate-500 mt-1.5">
+              Reporting Year: {data?.reportingYear.label || 'November – October'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 7 Department Cards */}
+      <section aria-label="Hotel Departments">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0B192C]">
+              Departments ({data?.departments.length ?? 7})
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Select any department to manage its employees and mark daily attendance.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate({ page: 'daily-report' })}
+            className="text-xs font-semibold text-[#0B192C] hover:underline whitespace-nowrap cursor-pointer"
+          >
+            View Daily Overall Report
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {(data?.departments || []).map((dept) => (
+            <button
+              key={dept.id}
+              type="button"
+              onClick={() =>
+                onNavigate({ page: 'department', departmentCode: dept.code })
+              }
+              className="group text-left bg-white border border-slate-200 hover:border-[#0B192C] rounded-xl p-5 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-[#0B192C]">
+                  {dept.name}
+                </h3>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0B192C] group-hover:translate-x-0.5 transition-transform" />
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Total Staff</span>
+                  <span className="font-mono-num font-semibold text-[#0B192C]">
+                    {dept.totalEmployees}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-emerald-700 font-medium">Present</span>
+                  <span className="font-mono-num font-semibold text-emerald-700">
+                    {dept.presentToday}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-amber-700 font-medium">Leave</span>
+                  <span className="font-mono-num font-semibold text-amber-700">
+                    {dept.leaveToday}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-red-700 font-medium">Absent</span>
+                  <span className="font-mono-num font-semibold text-red-700">
+                    {dept.absentToday}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>Today&apos;s Incentive</span>
+                <span className="font-mono-num font-semibold text-[#0B192C]">
+                  {formatCurrency(dept.todayIncentive, settings.currencySymbol)}
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <EmployeeFormModal
+        open={addModalOpen}
+        departments={departments}
+        onClose={() => setAddModalOpen(false)}
+        onSaved={handleEmployeeAdded}
+      />
+    </div>
+  );
+};

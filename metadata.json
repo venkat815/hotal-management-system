@@ -1,0 +1,6 @@
+{
+  "name": "Hotel Thavasi Attendance System",
+  "description": "Complete Staff Attendance and Daily Incentive Management System for Hotel Thavasi across 7 departments with daily, monthly, and November–October yearly reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
