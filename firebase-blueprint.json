@@ -1,0 +1,455 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Hotel Thavasi administrator or manager account profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager"]
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "password"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "photoURL", "role", "authProvider", "createdAt", "updatedAt"]
+    },
+    "AuthorizedAdmin": {
+      "title": "AuthorizedAdmin",
+      "description": "Explicitly authorized administrator record managed by the primary hotel admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "isActive", "addedBy", "createdAt", "updatedAt"]
+    },
+    "HotelSettings": {
+      "title": "HotelSettings",
+      "description": "Hotel branding, ₹10 daily attendance incentive rate, and November–October reporting year configuration.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hotelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "hotelLogo": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "dailyIncentiveAmount": {
+          "type": "number"
+        },
+        "reportingYearStartMonth": {
+          "type": "number"
+        },
+        "reportingYearEndMonth": {
+          "type": "number"
+        },
+        "dateFormat": {
+          "type": "string",
+          "enum": ["DD-MM-YYYY", "YYYY-MM-DD", "DD MMM YYYY"]
+        },
+        "currencySymbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "hotelName",
+        "hotelLogo",
+        "dailyIncentiveAmount",
+        "reportingYearStartMonth",
+        "reportingYearEndMonth",
+        "dateFormat",
+        "currencySymbol",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "One of the seven Hotel Thavasi operational departments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numericId": {
+          "type": "number"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "displayOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "numericId", "code", "name", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Hotel staff member record with auto-generated ID, department assignment, and archive support.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numericId": {
+          "type": "number"
+        },
+        "employeeCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{7,20}$"
+        },
+        "departmentId": {
+          "type": "number"
+        },
+        "departmentCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "departmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "joiningDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "INACTIVE"]
+        },
+        "archivedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "numericId",
+        "employeeCode",
+        "name",
+        "mobile",
+        "departmentId",
+        "departmentCode",
+        "departmentName",
+        "joiningDate",
+        "address",
+        "status",
+        "archivedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Single daily attendance record per employee per date with deterministic document ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numericId": {
+          "type": "number"
+        },
+        "employeeId": {
+          "type": "number"
+        },
+        "employeeDocId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "departmentId": {
+          "type": "number"
+        },
+        "departmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "attendanceDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PRESENT", "LEAVE", "ABSENT"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "incentiveAmount": {
+          "type": "number"
+        },
+        "rateApplied": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "numericId",
+        "employeeId",
+        "employeeDocId",
+        "employeeCode",
+        "employeeName",
+        "departmentId",
+        "departmentName",
+        "attendanceDate",
+        "status",
+        "notes",
+        "incentiveAmount",
+        "rateApplied",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IncentiveRecord": {
+      "title": "IncentiveRecord",
+      "description": "Single daily ₹10 attendance incentive transaction tied atomically to a PRESENT attendance entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeId": {
+          "type": "number"
+        },
+        "employeeDocId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "attendanceDocId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "incentiveDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "rateApplied": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "employeeId",
+        "employeeDocId",
+        "employeeCode",
+        "attendanceDocId",
+        "incentiveDate",
+        "amount",
+        "rateApplied",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile isolated strictly to the account owner or primary admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AuthorizedAdmin" },
+      "description": "Authorized hotel administrators list managed solely by verified admins."
+    },
+    "/settings/{ownerId}": {
+      "schema": { "$ref": "#/entities/HotelSettings" },
+      "description": "Per-workspace hotel configuration including daily incentive amount and Nov–Oct cycle."
+    },
+    "/departments/{departmentDocId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Seven hotel departments scoped by ownerId."
+    },
+    "/employees/{employeeDocId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Hotel staff directory with PII isolated strictly to ownerId."
+    },
+    "/attendance/{attendanceDocId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance records keyed deterministically by ownerId_employeeCode_date."
+    },
+    "/incentives/{incentiveDocId}": {
+      "schema": { "$ref": "#/entities/IncentiveRecord" },
+      "description": "Daily ₹10 attendance incentive records tied atomically to PRESENT attendance documents."
+    }
+  }
+}

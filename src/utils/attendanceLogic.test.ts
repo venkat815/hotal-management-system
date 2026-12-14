@@ -9,6 +9,7 @@ import {
   getReportingYearBounds,
   getReportingYearForDate,
   validateBackupPayload,
+  validateRegistrationInput,
 } from './attendanceLogic';
 
 test('November–October custom reporting year boundaries work accurately', () => {
@@ -140,6 +141,54 @@ test('Backup payload validation rejects malformed JSON and accepts valid backup 
         ],
         incentiveRecords: [],
       },
+    }).valid,
+    true,
+  );
+});
+
+test('Registration validation enforces full name, email format, 8+ char password, and matching confirmation', () => {
+  assert.equal(
+    validateRegistrationInput({
+      fullName: 'A',
+      email: 'manager@hotelthavasi.com',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateRegistrationInput({
+      fullName: 'Pradeep Kumar',
+      email: 'invalid-email',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateRegistrationInput({
+      fullName: 'Pradeep Kumar',
+      email: 'manager@hotelthavasi.com',
+      password: 'short',
+      confirmPassword: 'short',
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateRegistrationInput({
+      fullName: 'Pradeep Kumar',
+      email: 'manager@hotelthavasi.com',
+      password: 'Password123',
+      confirmPassword: 'Password999',
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateRegistrationInput({
+      fullName: 'Pradeep Kumar',
+      email: 'manager@hotelthavasi.com',
+      password: 'Password123',
+      confirmPassword: 'Password123',
     }).valid,
     true,
   );

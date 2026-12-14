@@ -5,8 +5,10 @@ export interface AdminUser {
   uid: string;
   email: string;
   name: string;
+  photoURL?: string;
   role: string;
-  authProvider: 'firebase' | 'password';
+  authProvider: 'firebase' | 'google' | 'password';
+  emailVerified?: boolean;
 }
 
 export interface AppSettings {
@@ -36,6 +38,26 @@ export interface DepartmentSummaryCard extends DepartmentItem {
   todayIncentive: number;
 }
 
+export interface DashboardRecentActivity {
+  id: number;
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  departmentName: string;
+  attendanceDate: string;
+  status: AttendanceStatus;
+  incentiveAmount: number;
+}
+
+export interface DashboardMonthlyChartPoint {
+  key: string;
+  shortLabel: string;
+  present: number;
+  leave: number;
+  absent: number;
+  incentive: number;
+}
+
 export interface DashboardPayload {
   date: string;
   reportingYear: {
@@ -50,10 +72,15 @@ export interface DashboardPayload {
     todayLeave: number;
     todayAbsent: number;
     todayIncentive: number;
+    currentMonthPresent: number;
+    currentMonthLeave: number;
+    currentMonthAbsent: number;
     currentMonthIncentive: number;
     totalYearlyIncentive: number;
   };
   departments: DepartmentSummaryCard[];
+  monthlyChart: DashboardMonthlyChartPoint[];
+  recentActivity: DashboardRecentActivity[];
 }
 
 export interface EmployeeRow {

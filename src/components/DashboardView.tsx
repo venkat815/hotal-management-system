@@ -3,10 +3,21 @@ import {
   ArrowRight,
   CalendarCheck,
   CalendarDays,
+  Clock,
   IndianRupee,
   UserPlus,
   Users,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { apiRequest, ApiError } from '../lib/api';
 import type {
   ActiveRoute,
@@ -129,7 +140,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* 7 Required Summary Cards */}
+      {/* 7 Summary Cards */}
       <section aria-label="Attendance and Incentive Summary">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -141,7 +152,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {loading ? '—' : data?.summary.totalEmployees ?? 0}
             </p>
             <p className="text-xs text-slate-500 mt-1.5">
-              Active staff{data && data.summary.archivedEmployees > 0
+              Active staff
+              {data && data.summary.archivedEmployees > 0
                 ? ` · ${data.summary.archivedEmployees} archived`
                 : ' across 7 departments'}
             </p>
@@ -188,7 +200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Row 2: 3 Incentive Ledger Summary Cards */}
+        {/* Row 2: Incentive & Current Month Attendance Summary */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           <div className="bg-[#0B192C] text-white rounded-xl p-5 border border-[#13294B]">
             <div className="flex items-center justify-between text-slate-300 text-xs font-medium">
@@ -204,14 +216,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
             </p>
             <p className="text-xs text-slate-300 mt-1.5">
-              Calculated from actual Present records on{' '}
+              Calculated from Present records on{' '}
               {formatDisplayDate(selectedDate, settings.dateFormat)}
             </p>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-              <span>Current Month Incentive Amount</span>
+              <span>Current Month Attendance &amp; Incentive</span>
               <IndianRupee className="w-4 h-4 text-slate-400" />
             </div>
             <p className="font-mono-num text-3xl font-bold text-[#0B192C] mt-2">
@@ -222,8 +234,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     settings.currencySymbol,
                   )}
             </p>
-            <p className="text-xs text-slate-500 mt-1.5">
-              Cumulative earned incentive for the selected calendar month
+            <p className="text-xs text-slate-500 mt-1.5 font-mono-num">
+              Present: {data?.summary.currentMonthPresent ?? 0} · Leave:{' '}
+              {data?.summary.currentMonthLeave ?? 0} · Absent:{' '}
+              {data?.summary.currentMonthAbsent ?? 0}
             </p>
           </div>
 
@@ -244,6 +258,134 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Reporting Year: {data?.reportingYear.label || 'November – October'}
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Monthly Attendance Chart & Recent Attendance Activity */}
+      <section
+        aria-label="Monthly Attendance Analytics and Recent Activity"
+        className="grid grid-cols-1 xl:grid-cols-12 gap-6"
+      >
+        <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B192C]">
+                Monthly Attendance Chart ({data?.reportingYear.shortLabel || 'Nov–Oct'})
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                November–October reporting year attendance trend across all departments
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: 'monthly-report' })}
+              className="text-xs font-semibold text-[#0B192C] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Compare Months
+            </button>
+          </div>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={data?.monthlyChart || []}
+                margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis
+                  dataKey="shortLabel"
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                />
+                <Tooltip />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="present" name="Present" fill="#059669" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="leave" name="Leave" fill="#D97706" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="absent" name="Absent" fill="#DC2626" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-slate-400" />
+              <h2 className="font-display text-base font-bold text-[#0B192C]">
+                Recent Attendance Activity
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: 'daily-report' })}
+              className="text-xs font-semibold text-[#0B192C] hover:underline cursor-pointer"
+            >
+              View All
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="flex-1 flex items-center justify-center py-10 text-xs text-slate-500">
+              Loading recent attendance activity...
+            </div>
+          ) : !data || data.recentActivity.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-10 text-center">
+              <p className="text-sm font-medium text-slate-700">
+                No attendance recorded yet
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                Add employees and click Mark Daily Attendance to start tracking ₹10
+                daily incentives in Cloud Firestore.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100 flex-1 overflow-y-auto max-h-64">
+              {data.recentActivity.map((item) => (
+                <li
+                  key={`${item.employeeId}-${item.attendanceDate}`}
+                  className="py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate({
+                          page: 'employee-profile',
+                          employeeId: item.employeeId,
+                        })
+                      }
+                      className="text-sm font-semibold text-[#0B192C] hover:underline truncate block text-left cursor-pointer"
+                    >
+                      {item.employeeName}
+                    </button>
+                    <p className="text-xs text-slate-500 font-mono-num truncate">
+                      {item.employeeCode} · {item.departmentName} ·{' '}
+                      {formatDisplayDate(item.attendanceDate, settings.dateFormat)}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span
+                      className={`text-xs font-semibold block ${
+                        item.status === 'PRESENT'
+                          ? 'text-emerald-700'
+                          : item.status === 'LEAVE'
+                            ? 'text-amber-700'
+                            : 'text-red-700'
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                    <span className="text-[11px] font-mono-num text-slate-500">
+                      {formatCurrency(item.incentiveAmount, settings.currencySymbol)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
 

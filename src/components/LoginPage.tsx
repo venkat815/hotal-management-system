@@ -1,127 +1,127 @@
-import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User } from 'lucide-react';
-import { apiRequest, ApiError, setInMemorySessionToken } from '../lib/api';
-import { signInWithGooglePopup } from '../lib/firebase';
-import type { AdminUser } from '../types/app';
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  RefreshCw,
+  ShieldCheck,
+  User,
+  UserPlus,
+} from 'lucide-react';
+import {
+  firebaseLogOut,
+  loginWithEmailPassword,
+  mapFirebaseAuthError,
+  registerWithEmailPassword,
+  requestPasswordReset,
+  resendVerificationEmail,
+  signInWithGooglePopup,
+} from '../lib/firebase';
+import { validateRegistrationInput } from '../utils/attendanceLogic';
 
 interface LoginPageProps {
-  onAuthenticated: (user: AdminUser) => void;
+  initialMode?: 'login' | 'register' | 'forgot';
+  pendingVerificationEmail?: string | null;
+  onRefreshVerification?: () => Promise<void>;
+  onModeChange?: (mode: 'login' | 'register' | 'forgot') => void;
 }
 
-type AuthViewMode = 'login' | 'setup' | 'forgot' | 'reset';
+type AuthViewMode = 'login' | 'register' | 'forgot';
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
-  const [mode, setMode] = useState<AuthViewMode>('login');
-  const [hasAdminAccount, setHasAdminAccount] = useState<boolean>(true);
-  const [hotelName, setHotelName] = useState<string>('HOTEL THAVASI');
-  const [hotelLogo, setHotelLogo] = useState<string>(
-    '/src/assets/images/hotel_thavasi_emblem_1797277740510.jpg',
-  );
-  const [checkingBootstrap, setCheckingBootstrap] = useState<boolean>(true);
+const DEFAULT_HOTEL_NAME = 'HOTEL THAVASI';
+const DEFAULT_HOTEL_LOGO = '/images/hotel-thavasi-emblem.jpg';
 
-  const [name, setName] = useState('');
+export const LoginPage: React.FC<LoginPageProps> = ({
+  initialMode = 'login',
+  pendingVerificationEmail = null,
+  onRefreshVerification,
+  onModeChange,
+}) => {
+  const [mode, setMode] = useState<AuthViewMode>(initialMode);
+
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [resetCode, setResetCode] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [checkingVerification, setCheckingVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/auth/bootstrap-status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setHasAdminAccount(Boolean(data.hasAdminAccount));
-        if (data.hotelName) setHotelName(data.hotelName);
-        if (data.hotelLogo) setHotelLogo(data.hotelLogo);
-        if (!data.hasAdminAccount) {
-          setMode('setup');
-        }
-      })
-      .catch(() => {
-        // Fallback silently to standard login mode
-      })
-      .finally(() => {
-        if (active) setCheckingBootstrap(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const switchMode = (next: AuthViewMode) => {
+    setError(null);
+    setNotice(null);
+    setMode(next);
+    onModeChange?.(next);
+  };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    if (!email.trim() || !password) {
-      setError('Please enter both your email address and password.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
       return;
     }
     setSubmitting(true);
     try {
-      const data = await apiRequest<{ user: AdminUser; sessionToken: string }>(
-        '/api/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim(), password, rememberMe }),
-        },
-      );
-      setInMemorySessionToken(data.sessionToken);
-      onAuthenticated(data.user);
+      await loginWithEmailPassword(trimmedEmail, password, rememberMe);
+      // onAuthStateChanged in App.tsx handles workspace load and dashboard redirect
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to sign in.');
+      setError(mapFirebaseAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleFirstAdminSetup = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    if (name.trim().length < 2) {
-      setError('Please enter the administrator full name.');
+
+    const validation = validateRegistrationInput({
+      fullName,
+      email,
+      password,
+      confirmPassword,
+    });
+    if (!validation.valid) {
+      setError(validation.error || 'Please check your registration details.');
       return;
     }
-    if (!email.trim()) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
+
     setSubmitting(true);
     try {
-      const data = await apiRequest<{ user: AdminUser; sessionToken: string }>(
-        '/api/auth/register-admin',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: name.trim(),
-            email: email.trim(),
-            password,
-            rememberMe,
-          }),
-        },
+      await registerWithEmailPassword({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        password,
+      });
+      // Sign out immediately after creating account so user verifies email and signs in cleanly
+      await firebaseLogOut();
+      setPassword('');
+      setConfirmPassword('');
+      setMode('login');
+      onModeChange?.('login');
+      setNotice(
+        `Account created for ${email.trim()}. A verification email has been sent — verify your email address, then sign in below.`,
       );
-      setInMemorySessionToken(data.sessionToken);
-      onAuthenticated(data.user);
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'Unable to create administrator account.',
-      );
+      setError(mapFirebaseAuthError(err));
     } finally {
       setSubmitting(false);
     }
@@ -132,23 +132,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
     setNotice(null);
     setGoogleSubmitting(true);
     try {
-      const credential = await signInWithGooglePopup(rememberMe);
-      const idToken = await credential.user.getIdToken();
-      const data = await apiRequest<{ user: AdminUser }>('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-        },
-      });
-      setInMemorySessionToken(null);
-      onAuthenticated(data.user);
+      await signInWithGooglePopup(rememberMe);
+      // onAuthStateChanged in App.tsx loads profile + photoURL + redirects to dashboard
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else if (err instanceof Error && err.message.includes('popup-closed')) {
-        setError('Google sign-in popup was closed before completing.');
-      } else {
-        setError('Google sign-in failed. Verify your account is an authorized administrator.');
-      }
+      setError(mapFirebaseAuthError(err));
     } finally {
       setGoogleSubmitting(false);
     }
@@ -158,60 +145,49 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
-    if (!email.trim()) {
-      setError('Please enter your administrator email address.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Please enter a valid registered email address.');
       return;
     }
     setSubmitting(true);
     try {
-      const data = await apiRequest<{ message: string }>('/api/auth/forgot-password', {
-        method: 'POST',
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      setNotice(data.message);
-      setMode('reset');
+      await requestPasswordReset(trimmedEmail);
+      setNotice(
+        `Password reset email sent to ${trimmedEmail}. Please check your inbox and spam folder for the reset link.`,
+      );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to request reset code.');
+      setError(mapFirebaseAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleResendVerification = async () => {
     setError(null);
     setNotice(null);
-    if (!email.trim() || !resetCode.trim()) {
-      setError('Please provide both your email address and the reset code.');
-      return;
-    }
-    if (password.length < 8) {
-      setError('New password must be at least 8 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-    setSubmitting(true);
+    setResendingVerification(true);
     try {
-      const data = await apiRequest<{ message: string }>('/api/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: email.trim(),
-          resetCode: resetCode.trim(),
-          newPassword: password,
-        }),
-      });
-      setNotice(data.message);
-      setPassword('');
-      setConfirmPassword('');
-      setResetCode('');
-      setMode('login');
+      await resendVerificationEmail();
+      setNotice('Verification email sent again. Please check your inbox.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to reset password.');
+      setError(mapFirebaseAuthError(err));
     } finally {
-      setSubmitting(false);
+      setResendingVerification(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!onRefreshVerification) return;
+    setError(null);
+    setNotice(null);
+    setCheckingVerification(true);
+    try {
+      await onRefreshVerification();
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setCheckingVerification(false);
     }
   };
 
@@ -220,7 +196,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
       {/* Left Architectural Brand Panel */}
       <div className="relative hidden lg:flex lg:col-span-5 xl:col-span-6 bg-[#0B192C] text-white overflow-hidden flex-col justify-between p-12">
         <img
-          src="/src/assets/images/hotel_thavasi_lobby_1797277739657.jpg"
+          src="/images/hotel-thavasi-lobby.jpg"
           alt="Hotel Thavasi atrium and hospitality dining hall"
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover opacity-35"
@@ -229,14 +205,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
 
         <div className="relative z-10 flex items-center gap-4">
           <img
-            src={hotelLogo}
-            alt={`${hotelName} emblem`}
+            src={DEFAULT_HOTEL_LOGO}
+            alt={`${DEFAULT_HOTEL_NAME} emblem`}
             referrerPolicy="no-referrer"
             className="w-12 h-12 rounded-lg object-cover border border-white/15 bg-[#0B192C]"
           />
           <div>
             <p className="font-display text-lg font-bold tracking-tight text-white">
-              {hotelName}
+              {DEFAULT_HOTEL_NAME}
             </p>
             <p className="text-xs text-slate-300 tracking-wide">
               Staff Operations &amp; Incentive Ledger
@@ -263,25 +239,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
               <p className="text-xs text-slate-300 mt-1">Daily Present Incentive</p>
             </div>
             <div>
-              <p className="font-mono-num text-2xl font-semibold text-white">Nov–Oct</p>
+              <p className="font-mono-num text-2xl font-semibold text-white">
+                Nov–Oct
+              </p>
               <p className="text-xs text-slate-300 mt-1">Annual Statement Cycle</p>
             </div>
           </div>
         </div>
 
         <p className="relative z-10 text-xs text-slate-400">
-          Authorized hotel administrators only. All attendance and incentive entries are
-          recorded directly to PostgreSQL.
+          Secured with Firebase Authentication and Cloud Firestore. Authorized hotel
+          staff and managers only.
         </p>
       </div>
 
       {/* Right Authentication Form */}
       <div className="lg:col-span-7 xl:col-span-6 flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 shadow-sm">
+          {/* Mobile Brand Header */}
           <div className="flex items-center gap-3 mb-6 lg:hidden">
             <img
-              src={hotelLogo}
-              alt={`${hotelName} emblem`}
+              src={DEFAULT_HOTEL_LOGO}
+              alt={`${DEFAULT_HOTEL_NAME} emblem`}
               referrerPolicy="no-referrer"
               className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-[#0B192C]"
             />
@@ -289,174 +268,125 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
               <p className="font-display text-base font-bold text-[#0B192C]">
                 HOTEL THAVASI ATTENDANCE SYSTEM
               </p>
-              <p className="text-xs text-slate-500">Administrator Portal</p>
+              <p className="text-xs text-slate-500">Staff &amp; Incentive Portal</p>
             </div>
           </div>
 
-          <div className="mb-6">
-            <h2 className="font-display text-2xl font-bold text-[#0B192C]">
-              {mode === 'setup' && 'Create Administrator Account'}
-              {mode === 'login' && 'Administrator Sign In'}
-              {mode === 'forgot' && 'Forgot Password'}
-              {mode === 'reset' && 'Reset Administrator Password'}
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              {mode === 'setup' &&
-                'Set up the initial Hotel Thavasi administrator credentials to secure your dashboard.'}
-              {mode === 'login' &&
-                'Sign in with your administrator email or authorized Google account.'}
-              {mode === 'forgot' &&
-                'Request a time-limited reset code to recover your administrator password.'}
-              {mode === 'reset' &&
-                'Enter your email, reset code, and a new password to restore access.'}
-            </p>
-          </div>
+          {/* Pending Email Verification Gate */}
+          {pendingVerificationEmail ? (
+            <div className="space-y-5">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+                <Mail className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-2xl font-bold text-[#0B192C]">
+                  Verify Your Email Address
+                </h2>
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                  To protect Hotel Thavasi attendance and staff records, please click
+                  the verification link sent to{' '}
+                  <strong className="text-[#0B192C]">
+                    {pendingVerificationEmail}
+                  </strong>
+                  .
+                </p>
+              </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-            >
-              {error}
-            </div>
-          )}
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                >
+                  {error}
+                </div>
+              )}
 
-          {notice && (
-            <div
-              role="status"
-              className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-            >
-              {notice}
-            </div>
-          )}
+              {notice && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+                >
+                  {notice}
+                </div>
+              )}
 
-          {checkingBootstrap ? (
-            <div className="py-10 text-center text-sm text-slate-500">
-              Checking administrator access...
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleCheckVerification}
+                  disabled={checkingVerification}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] disabled:opacity-60 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    {checkingVerification
+                      ? 'Checking Verification...'
+                      : "I've Verified — Continue to Dashboard"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendingVerification}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-300 text-sm font-medium text-[#0B192C] rounded-lg hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>
+                    {resendingVerification
+                      ? 'Sending Email...'
+                      : 'Resend Verification Email'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => firebaseLogOut()}
+                  className="w-full py-2 text-xs font-medium text-slate-600 hover:text-[#0B192C] cursor-pointer"
+                >
+                  Sign out and use another account
+                </button>
+              </div>
             </div>
           ) : (
             <>
-              {mode === 'setup' && (
-                <form onSubmit={handleFirstAdminSetup} className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="setup-name"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Administrator Name
-                    </label>
-                    <div className="relative">
-                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="setup-name"
-                        type="text"
-                        required
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Thavasi Managing Director"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                      />
-                    </div>
-                  </div>
+              <div className="mb-6">
+                <h2 className="font-display text-2xl font-bold text-[#0B192C]">
+                  {mode === 'login' && 'Welcome Back'}
+                  {mode === 'register' && 'Create New Account'}
+                  {mode === 'forgot' && 'Forgot Password'}
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  {mode === 'login' &&
+                    'Sign in to the Hotel Thavasi Attendance & Incentive Management System.'}
+                  {mode === 'register' &&
+                    'Register your Hotel Thavasi manager account with Firebase Authentication.'}
+                  {mode === 'forgot' &&
+                    'Enter your registered email address and we will send you a Firebase password reset link.'}
+                </p>
+              </div>
 
-                  <div>
-                    <label
-                      htmlFor="setup-email"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Administrator Email
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="setup-email"
-                        type="email"
-                        required
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="admin@hotelthavasi.com"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="setup-password"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Password (min. 8 characters)
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="setup-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        autoComplete="new-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Create a strong password"
-                        className="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="setup-confirm"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Confirm Password
-                    </label>
-                    <div className="relative">
-                      <ShieldCheck className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="setup-confirm"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        autoComplete="new-password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Re-enter password"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="rounded border-slate-300 text-[#0B192C] focus:ring-[#0B192C]"
-                    />
-                    Remember login session
-                  </label>
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {submitting ? 'Creating Administrator...' : 'Create Admin & Open Dashboard'}
-                  </button>
-                </form>
+              {error && (
+                <div
+                  role="alert"
+                  className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                >
+                  {error}
+                </div>
               )}
 
+              {notice && (
+                <div
+                  role="status"
+                  className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+                >
+                  {notice}
+                </div>
+              )}
+
+              {/* LOGIN FORM */}
               {mode === 'login' && (
-                <form onSubmit={handleEmailLogin} className="space-y-4">
+                <form onSubmit={handleEmailLogin} className="space-y-4" noValidate>
                   <div>
                     <label
                       htmlFor="login-email"
@@ -473,7 +403,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                         autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="admin@hotelthavasi.com"
+                        placeholder="manager@hotelthavasi.com"
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
                       />
                     </div>
@@ -489,11 +419,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       </label>
                       <button
                         type="button"
-                        onClick={() => {
-                          setError(null);
-                          setNotice(null);
-                          setMode('forgot');
-                        }}
+                        onClick={() => switchMode('forgot')}
                         className="text-xs font-medium text-[#13294B] hover:underline cursor-pointer"
                       >
                         Forgot Password?
@@ -515,9 +441,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                       >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -529,27 +459,160 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       onChange={(e) => setRememberMe(e.target.checked)}
                       className="rounded border-slate-300 text-[#0B192C] focus:ring-[#0B192C]"
                     />
-                    Remember login session
+                    <span>Remember Me</span>
                   </label>
 
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || googleSubmitting}
                     className="w-full py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
                   >
-                    {submitting ? 'Signing In...' : 'Sign In'}
+                    {submitting ? 'Signing In...' : 'Login'}
                   </button>
                 </form>
               )}
 
+              {/* REGISTRATION FORM */}
+              {mode === 'register' && (
+                <form onSubmit={handleRegister} className="space-y-4" noValidate>
+                  <div>
+                    <label
+                      htmlFor="register-name"
+                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                    >
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="register-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Pradeep Kumar"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-email"
+                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                    >
+                      Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="register-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="manager@hotelthavasi.com"
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-password"
+                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                    >
+                      Password (min. 8 characters)
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="register-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="At least 8 characters"
+                        className="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-confirm"
+                      className="block text-sm font-medium text-slate-700 mb-1.5"
+                    >
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <ShieldCheck className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        id="register-confirm"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter your password"
+                        className="w-full pl-10 pr-10 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={
+                          showConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting || googleSubmitting}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>{submitting ? 'Creating Account...' : 'Create Account'}</span>
+                  </button>
+                </form>
+              )}
+
+              {/* FORGOT PASSWORD FORM */}
               {mode === 'forgot' && (
-                <form onSubmit={handleForgotPassword} className="space-y-4">
+                <form onSubmit={handleForgotPassword} className="space-y-4" noValidate>
                   <div>
                     <label
                       htmlFor="forgot-email"
                       className="block text-sm font-medium text-slate-700 mb-1.5"
                     >
-                      Registered Administrator Email
+                      Registered Email Address
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -557,9 +620,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                         id="forgot-email"
                         type="email"
                         required
+                        autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="admin@hotelthavasi.com"
+                        placeholder="manager@hotelthavasi.com"
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
                       />
                     </div>
@@ -570,142 +634,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                     disabled={submitting}
                     className="w-full py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
                   >
-                    {submitting ? 'Generating Reset Code...' : 'Request Password Reset'}
+                    {submitting ? 'Sending Reset Link...' : 'Send Password Reset Email'}
                   </button>
 
-                  <div className="flex items-center justify-between pt-2 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setMode('login');
-                      }}
-                      className="text-slate-600 hover:text-[#0B192C] font-medium cursor-pointer"
-                    >
-                      Back to Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError(null);
-                        setMode('reset');
-                      }}
-                      className="text-[#13294B] hover:underline font-medium cursor-pointer"
-                    >
-                      Already have a reset code?
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {mode === 'reset' && (
-                <form onSubmit={handleResetPassword} className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="reset-email"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Email Address
-                    </label>
-                    <input
-                      id="reset-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="reset-code"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Reset Code
-                    </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="reset-code"
-                        type="text"
-                        required
-                        value={resetCode}
-                        onChange={(e) => setResetCode(e.target.value)}
-                        placeholder="Enter 8-character reset code"
-                        className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono-num border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="reset-new-password"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      New Password
-                    </label>
-                    <input
-                      id="reset-new-password"
-                      type="password"
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Minimum 8 characters"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="reset-confirm-password"
-                      className="block text-sm font-medium text-slate-700 mb-1.5"
-                    >
-                      Confirm New Password
-                    </label>
-                    <input
-                      id="reset-confirm-password"
-                      type="password"
-                      required
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-2.5 px-4 bg-[#0B192C] text-white text-sm font-semibold rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {submitting ? 'Updating Password...' : 'Reset Password'}
-                  </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setError(null);
-                      setMode('login');
-                    }}
-                    className="w-full text-center text-xs font-medium text-slate-600 hover:text-[#0B192C] pt-1 cursor-pointer"
+                    onClick={() => switchMode('login')}
+                    className="w-full inline-flex items-center justify-center gap-1.5 pt-2 text-xs font-medium text-slate-600 hover:text-[#0B192C] cursor-pointer"
                   >
-                    Return to Sign In
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Login</span>
                   </button>
                 </form>
               )}
 
-              {(mode === 'login' || mode === 'setup') && (
+              {/* GOOGLE SIGN-IN & MODE SWITCHER */}
+              {(mode === 'login' || mode === 'register') && (
                 <>
                   <div className="relative my-6">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-slate-200" />
                     </div>
                     <div className="relative flex justify-center text-xs">
-                      <span className="bg-white px-3 text-slate-500">or continue with</span>
+                      <span className="bg-white px-3 text-slate-500">
+                        or continue with
+                      </span>
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleGoogleSignIn}
-                    disabled={googleSubmitting}
+                    disabled={googleSubmitting || submitting}
                     className="w-full flex items-center justify-center gap-3 py-2.5 px-4 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-50 transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -726,37 +686,33 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                         d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
                       />
                     </svg>
-                    {googleSubmitting ? 'Connecting to Google...' : 'Sign in with Google'}
+                    <span>
+                      {googleSubmitting
+                        ? 'Connecting to Google...'
+                        : 'Sign in with Google'}
+                    </span>
                   </button>
 
-                  {!hasAdminAccount && mode === 'login' && (
-                    <p className="mt-4 text-center text-xs text-slate-600">
-                      First time setting up?{' '}
+                  {mode === 'login' ? (
+                    <p className="mt-5 text-center text-xs text-slate-600">
+                      New to Hotel Thavasi Attendance?{' '}
                       <button
                         type="button"
-                        onClick={() => {
-                          setError(null);
-                          setMode('setup');
-                        }}
+                        onClick={() => switchMode('register')}
                         className="font-semibold text-[#0B192C] hover:underline cursor-pointer"
                       >
-                        Create initial admin account
+                        Create New Account
                       </button>
                     </p>
-                  )}
-
-                  {!hasAdminAccount && mode === 'setup' && (
-                    <p className="mt-4 text-center text-xs text-slate-600">
-                      Already configured?{' '}
+                  ) : (
+                    <p className="mt-5 text-center text-xs text-slate-600">
+                      Already have an account?{' '}
                       <button
                         type="button"
-                        onClick={() => {
-                          setError(null);
-                          setMode('login');
-                        }}
+                        onClick={() => switchMode('login')}
                         className="font-semibold text-[#0B192C] hover:underline cursor-pointer"
                       >
-                        Sign in instead
+                        Back to Login
                       </button>
                     </p>
                   )}

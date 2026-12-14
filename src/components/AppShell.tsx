@@ -461,9 +461,18 @@ export const AppShell: React.FC<AppShellProps> = ({
               </p>
               <p className="text-[11px] text-slate-500 leading-tight">{user.email}</p>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#0B192C] text-white flex items-center justify-center text-xs font-bold shrink-0">
-              {user.name.slice(0, 2).toUpperCase()}
-            </div>
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-[#0B192C] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                {user.name.slice(0, 2).toUpperCase()}
+              </div>
+            )}
           </div>
         </header>
 

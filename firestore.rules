@@ -1,0 +1,411 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Hardened Global Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'venkatpradeep993@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap Helpers)
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'photoURL', 'role', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'name', 'email', 'photoURL', 'role', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.role in ['admin', 'manager'] &&
+        data.authProvider in ['google', 'password'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedAdmin(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'role', 'isActive', 'addedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'isActive', 'addedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['admin', 'manager'] &&
+        data.isActive is bool &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHotelSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'hotelName', 'hotelLogo', 'dailyIncentiveAmount',
+          'reportingYearStartMonth', 'reportingYearEndMonth', 'dateFormat',
+          'currencySymbol', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'hotelName', 'hotelLogo', 'dailyIncentiveAmount',
+          'reportingYearStartMonth', 'reportingYearEndMonth', 'dateFormat',
+          'currencySymbol', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.hotelName is string && data.hotelName.size() >= 1 && data.hotelName.size() <= 120 &&
+        data.hotelLogo is string && data.hotelLogo.size() <= 500 &&
+        data.dailyIncentiveAmount is number && data.dailyIncentiveAmount >= 0 && data.dailyIncentiveAmount <= 10000 &&
+        data.reportingYearStartMonth is number && data.reportingYearStartMonth >= 1 && data.reportingYearStartMonth <= 12 &&
+        data.reportingYearEndMonth is number && data.reportingYearEndMonth >= 1 && data.reportingYearEndMonth <= 12 &&
+        data.dateFormat in ['DD-MM-YYYY', 'YYYY-MM-DD', 'DD MMM YYYY'] &&
+        data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'numericId', 'code', 'name', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'numericId', 'code', 'name', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.numericId is number && data.numericId >= 1 && data.numericId <= 1000 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.displayOrder is number && data.displayOrder >= 1 && data.displayOrder <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll([
+          'ownerId', 'numericId', 'employeeCode', 'name', 'mobile',
+          'departmentId', 'departmentCode', 'departmentName', 'joiningDate',
+          'address', 'status', 'archivedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'numericId', 'employeeCode', 'name', 'mobile',
+          'departmentId', 'departmentCode', 'departmentName', 'joiningDate',
+          'address', 'status', 'archivedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.numericId is number && data.numericId >= 1 && data.numericId <= 1000000 &&
+        data.employeeCode is string && data.employeeCode.size() >= 3 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.mobile is string && data.mobile.size() >= 7 && data.mobile.size() <= 20 && data.mobile.matches('^[0-9+\\-\\s]{7,20}$') &&
+        data.departmentId is number && data.departmentId >= 1 && data.departmentId <= 1000 &&
+        data.departmentCode is string && data.departmentCode.size() >= 1 && data.departmentCode.size() <= 32 && data.departmentCode.matches('^[A-Z0-9_]+$') &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 80 &&
+        isValidDateStr(data.joiningDate) &&
+        data.address is string && data.address.size() <= 300 &&
+        data.status in ['ACTIVE', 'INACTIVE'] &&
+        data.archivedAt is string && data.archivedAt.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll([
+          'ownerId', 'numericId', 'employeeId', 'employeeDocId', 'employeeCode',
+          'employeeName', 'departmentId', 'departmentName', 'attendanceDate',
+          'status', 'notes', 'incentiveAmount', 'rateApplied', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'numericId', 'employeeId', 'employeeDocId', 'employeeCode',
+          'employeeName', 'departmentId', 'departmentName', 'attendanceDate',
+          'status', 'notes', 'incentiveAmount', 'rateApplied', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.numericId is number && data.numericId >= 1 && data.numericId <= 100000000 &&
+        data.employeeId is number && data.employeeId >= 1 && data.employeeId <= 1000000 &&
+        isValidId(data.employeeDocId) &&
+        data.employeeCode is string && data.employeeCode.size() >= 3 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+        data.departmentId is number && data.departmentId >= 1 && data.departmentId <= 1000 &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 80 &&
+        isValidDateStr(data.attendanceDate) &&
+        data.status in ['PRESENT', 'LEAVE', 'ABSENT'] &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.incentiveAmount is number && data.incentiveAmount >= 0 && data.incentiveAmount <= 10000 &&
+        data.rateApplied is number && data.rateApplied >= 0 && data.rateApplied <= 10000 &&
+        ((data.status == 'PRESENT' && data.incentiveAmount == data.rateApplied) ||
+         (data.status != 'PRESENT' && data.incentiveAmount == 0)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncentive(data) {
+      return data.keys().hasAll([
+          'ownerId', 'employeeId', 'employeeDocId', 'employeeCode',
+          'attendanceDocId', 'incentiveDate', 'amount', 'rateApplied',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'employeeId', 'employeeDocId', 'employeeCode',
+          'attendanceDocId', 'incentiveDate', 'amount', 'rateApplied',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.employeeId is number && data.employeeId >= 1 && data.employeeId <= 1000000 &&
+        isValidId(data.employeeDocId) &&
+        data.employeeCode is string && data.employeeCode.size() >= 3 && data.employeeCode.size() <= 32 && data.employeeCode.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.attendanceDocId) &&
+        isValidDateStr(data.incentiveDate) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 10000 &&
+        data.rateApplied is number && data.rateApplied >= 0 && data.rateApplied <= 10000 &&
+        data.amount == data.rateApplied &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Production Collection Rules (All 7 Blueprint Collections)
+    // =========================================================================
+
+    // 1. User Profiles (PII Strictly Isolated to Owner or Verified Admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'manager' || isAdmin());
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (incoming().role == existing().role &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'photoURL', 'authProvider', 'updatedAt'])) ||
+          isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    // 2. Authorized Admins Directory (Admin-Only Access)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isVerifiedOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAuthorizedAdmin(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAuthorizedAdmin(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'role', 'isActive', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 3. Hotel Settings (Scoped to Owner)
+    match /settings/{ownerId} {
+      allow get: if isVerifiedUser() && isValidId(ownerId) && (isVerifiedOwner(ownerId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedOwner(ownerId) &&
+        isValidId(ownerId) &&
+        isValidHotelSettings(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(ownerId) &&
+        isValidId(ownerId) &&
+        isValidHotelSettings(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hotelName', 'hotelLogo', 'dailyIncentiveAmount',
+            'reportingYearStartMonth', 'reportingYearEndMonth',
+            'dateFormat', 'currencySymbol', 'updatedAt'
+          ]) ||
+          isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    // 4. Departments (Scoped to Owner)
+    match /departments/{departmentDocId} {
+      allow get: if isVerifiedUser() && isValidId(departmentDocId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(departmentDocId) &&
+        isValidDepartment(incoming()) &&
+        departmentDocId == incoming().ownerId + '_' + incoming().code &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(departmentDocId) &&
+        isValidDepartment(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().code == existing().code &&
+        incoming().numericId == existing().numericId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'displayOrder', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(departmentDocId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Employees (PII Isolated Strictly to Owner; Relational Parent Check)
+    match /employees/{employeeDocId} {
+      allow get: if isVerifiedUser() && isValidId(employeeDocId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(employeeDocId) &&
+        isValidEmployee(incoming()) &&
+        employeeDocId == incoming().ownerId + '_' + incoming().employeeCode &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/departments/$(incoming().ownerId + '_' + incoming().departmentCode));
+      allow update: if isVerifiedUser() &&
+        isValidId(employeeDocId) &&
+        isValidEmployee(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().numericId == existing().numericId &&
+        incoming().employeeCode == existing().employeeCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/departments/$(incoming().ownerId + '_' + incoming().departmentCode)) && (
+          // Action: Edit Employee Profile
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'mobile', 'departmentId', 'departmentCode', 'departmentName',
+            'joiningDate', 'address', 'status', 'archivedAt', 'updatedAt'
+          ]) ||
+          // Action: Archive or Restore Employee
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'archivedAt', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(employeeDocId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Attendance Records (Deterministic 1/Employee/Date ID + Relational Employee Check)
+    match /attendance/{attendanceDocId} {
+      allow get: if isVerifiedUser() && isValidId(attendanceDocId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(attendanceDocId) &&
+        isValidAttendance(incoming()) &&
+        attendanceDocId == incoming().ownerId + '_' + incoming().employeeCode + '_' + incoming().attendanceDate &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/employees/$(incoming().employeeDocId));
+      allow update: if isVerifiedUser() &&
+        isValidId(attendanceDocId) &&
+        isValidAttendance(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().employeeDocId == existing().employeeDocId &&
+        incoming().employeeCode == existing().employeeCode &&
+        incoming().attendanceDate == existing().attendanceDate &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Update Daily Attendance Status & Incentive
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'notes', 'incentiveAmount', 'rateApplied', 'employeeName',
+            'departmentId', 'departmentName', 'updatedAt'
+          ]) ||
+          isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(attendanceDocId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Daily ₹10 Incentive Records (Atomically Bound to PRESENT Attendance)
+    match /incentives/{incentiveDocId} {
+      allow get: if isVerifiedUser() && isValidId(incentiveDocId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(incentiveDocId) &&
+        isValidIncentive(incoming()) &&
+        incentiveDocId == incoming().ownerId + '_' + incoming().employeeCode + '_' + incoming().incentiveDate &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/attendance/$(incoming().attendanceDocId)) &&
+        getAfter(/databases/$(database)/documents/attendance/$(incoming().attendanceDocId)).data.status == 'PRESENT';
+      allow update: if isVerifiedUser() &&
+        isValidId(incentiveDocId) &&
+        isValidIncentive(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().employeeDocId == existing().employeeDocId &&
+        incoming().employeeCode == existing().employeeCode &&
+        incoming().attendanceDocId == existing().attendanceDocId &&
+        incoming().incentiveDate == existing().incentiveDate &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        getAfter(/databases/$(database)/documents/attendance/$(incoming().attendanceDocId)).data.status == 'PRESENT' && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'rateApplied', 'updatedAt']) ||
+          isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(incentiveDocId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

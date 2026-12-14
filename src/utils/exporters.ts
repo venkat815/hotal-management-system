@@ -190,3 +190,38 @@ export function downloadJsonFile(data: unknown, filename: string) {
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function downloadCsvFile(
+  rows: Record<string, string | number | null | undefined>[],
+  filename: string,
+) {
+  const safeRows =
+    rows.length > 0 ? rows : [{ Notice: 'No records available' }];
+  const headers = Object.keys(safeRows[0]);
+  const escapeCell = (val: unknown): string => {
+    let str = val == null ? '' : String(val);
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const lines = [
+    headers.map(escapeCell).join(','),
+    ...safeRows.map((row) => headers.map((h) => escapeCell(row[h])).join(',')),
+  ];
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], {
+    type: 'text/csv;charset=utf-8;',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

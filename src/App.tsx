@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AppShell } from './components/AppShell';
 import { BackupRestoreView } from './components/BackupRestoreView';
 import { DailyAttendanceView } from './components/DailyAttendanceView';
@@ -12,14 +13,18 @@ import { DashboardView } from './components/DashboardView';
 import { DepartmentWorkspaceView } from './components/DepartmentWorkspaceView';
 import { EmployeeProfileView } from './components/EmployeeProfileView';
 import { EmployeesView } from './components/EmployeesView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { IndividualReportsHubView } from './components/IndividualReportsHubView';
 import { LoginPage } from './components/LoginPage';
 import { MonthlyReportView } from './components/MonthlyReportView';
 import { SettingsView } from './components/SettingsView';
 import { ToastBanner, type ToastMessage } from './components/ToastBanner';
 import { YearlyReportView } from './components/YearlyReportView';
-import { apiRequest, setInMemorySessionToken } from './lib/api';
-import { firebaseLogOut } from './lib/firebase';
+import { auth, firebaseLogOut, testConnection } from './lib/firebase';
+import {
+  ensureUserWorkspace,
+  getSettingsAndDepartments,
+} from './lib/firestoreService';
 import type {
   ActiveRoute,
   AdminUser,
@@ -30,7 +35,7 @@ import type {
 const DEFAULT_SETTINGS: AppSettings = {
   id: 1,
   hotelName: 'HOTEL THAVASI',
-  hotelLogo: '/src/assets/images/hotel_thavasi_emblem_1797277740510.jpg',
+  hotelLogo: '/images/hotel-thavasi-emblem.jpg',
   dailyIncentiveAmount: 10,
   reportingYearStartMonth: 11,
   reportingYearEndMonth: 10,
@@ -38,9 +43,49 @@ const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
 };
 
-export default function App() {
+function getInitialAuthModeFromUrl(): 'login' | 'register' | 'forgot' {
+  const path = window.location.pathname.toLowerCase();
+  if (path === '/register' || path === '/signup') return 'register';
+  if (path === '/forgot-password') return 'forgot';
+  return 'login';
+}
+
+function getRoutePath(route: ActiveRoute): string {
+  switch (route.page) {
+    case 'dashboard':
+      return '/dashboard';
+    case 'department':
+      return `/departments/${route.departmentCode.toLowerCase()}`;
+    case 'all-employees':
+      return '/employees';
+    case 'daily-attendance':
+      return '/attendance';
+    case 'individual-reports':
+      return '/reports/individual';
+    case 'employee-profile':
+      return `/employees/${route.employeeId}`;
+    case 'daily-report':
+      return '/reports/daily';
+    case 'monthly-report':
+      return '/reports/monthly';
+    case 'yearly-report':
+      return '/reports/yearly';
+    case 'incentive-statements':
+      return '/reports/incentives';
+    case 'backup':
+      return '/backup';
+    case 'settings':
+      return '/settings';
+  }
+}
+
+function AppContent() {
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [unverifiedFirebaseUser, setUnverifiedFirebaseUser] =
+    useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [route, setRoute] = useState<ActiveRoute>({ page: 'dashboard' });
@@ -50,73 +95,149 @@ export default function App() {
   const notify = useCallback((type: 'success' | 'error', text: string) => {
     const id = Date.now();
     setToast({ id, type, text });
-    setTimeout(() => {
+    window.setTimeout(() => {
       setToast((current) => (current?.id === id ? null : current));
     }, 4500);
   }, []);
 
-  const loadConfig = useCallback(async () => {
-    const res = await apiRequest<{
-      settings: AppSettings;
-      departments: DepartmentItem[];
-    }>('/api/settings');
-    if (res.settings) setSettings(res.settings);
-    if (res.departments) setDepartments(res.departments);
+  const navigateTo = useCallback((next: ActiveRoute) => {
+    setRoute(next);
+    try {
+      const targetPath = getRoutePath(next);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+    } catch {
+      // Ignore history errors in restricted iframe contexts
+    }
   }, []);
 
-  // Restore remembered login session (HttpOnly cookie or Firebase Auth persistence)
-  useEffect(() => {
-    let active = true;
-    apiRequest<{ authenticated: boolean; user: AdminUser | null }>('/api/auth/session')
-      .then(async (res) => {
-        if (!active) return;
-        if (res.authenticated && res.user) {
-          setUser(res.user);
-          await loadConfig();
-        } else {
-          setUser(null);
-        }
-      })
-      .catch(() => {
-        if (active) setUser(null);
-      })
-      .finally(() => {
-        if (active) setCheckingAuth(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [loadConfig]);
-
-  const handleAuthenticated = async (authedUser: AdminUser) => {
-    setUser(authedUser);
+  const syncAuthPath = useCallback((mode: 'login' | 'register' | 'forgot') => {
     try {
-      await loadConfig();
+      const target =
+        mode === 'register'
+          ? '/register'
+          : mode === 'forgot'
+            ? '/forgot-password'
+            : '/login';
+      if (window.location.pathname !== target) {
+        window.history.replaceState(null, '', target);
+      }
     } catch {
-      // Handled gracefully by individual views
+      // Ignore history errors
     }
-    setRoute({ page: 'dashboard' });
-    notify('success', `Welcome back, ${authedUser.name}.`);
+  }, []);
+
+  const hydrateWorkspace = useCallback(
+    async (fbUser: User) => {
+      setLoadingWorkspace(true);
+      setWorkspaceError(null);
+      try {
+        const res = await ensureUserWorkspace(fbUser);
+        setUser(res.user);
+        setSettings(res.settings);
+        setDepartments(res.departments);
+        setUnverifiedFirebaseUser(null);
+        try {
+          if (
+            window.location.pathname === '/' ||
+            window.location.pathname === '/login' ||
+            window.location.pathname === '/register' ||
+            window.location.pathname === '/forgot-password'
+          ) {
+            window.history.replaceState(null, '', '/dashboard');
+          }
+        } catch {
+          // Ignore
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to initialize your Cloud Firestore workspace.';
+        setWorkspaceError(msg);
+      } finally {
+        setLoadingWorkspace(false);
+      }
+    },
+    [],
+  );
+
+  // Boot Firestore connectivity check
+  useEffect(() => {
+    void testConnection();
+  }, []);
+
+  // Auth Readiness Gate via Firebase onAuthStateChanged
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setUser(null);
+        setUnverifiedFirebaseUser(null);
+        setDepartments([]);
+        setWorkspaceError(null);
+        setAuthReady(true);
+        try {
+          const p = window.location.pathname.toLowerCase();
+          if (p !== '/register' && p !== '/forgot-password' && p !== '/login') {
+            window.history.replaceState(null, '', '/login');
+          }
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+
+      if (!fbUser.emailVerified) {
+        setUser(null);
+        setUnverifiedFirebaseUser(fbUser);
+        setAuthReady(true);
+        return;
+      }
+
+      await hydrateWorkspace(fbUser);
+      setAuthReady(true);
+    });
+
+    return () => unsubscribe();
+  }, [hydrateWorkspace]);
+
+  const handleRefreshVerification = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    await current.reload();
+    await current.getIdToken(true);
+    if (current.emailVerified) {
+      await hydrateWorkspace(current);
+      notify('success', 'Email verified. Welcome to Hotel Thavasi Attendance System.');
+    } else {
+      notify(
+        'error',
+        'Email is not verified yet. Please click the verification link in your inbox first.',
+      );
+    }
   };
+
+  const loadConfig = useCallback(async () => {
+    const res = await getSettingsAndDepartments();
+    setSettings(res.settings);
+    setDepartments(res.departments);
+  }, []);
 
   const handleLogout = async () => {
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // Proceed with local sign-out regardless
-    }
-    try {
       await firebaseLogOut();
     } catch {
-      // Ignore Firebase sign-out error if password-only session
+      // Ignore error and clear local state
     }
-    setInMemorySessionToken(null);
     setUser(null);
+    setUnverifiedFirebaseUser(null);
     setRoute({ page: 'dashboard' });
+    syncAuthPath('login');
     notify('success', 'Signed out securely.');
   };
 
-  if (checkingAuth) {
+  if (!authReady || loadingWorkspace) {
     return (
       <div className="min-h-screen bg-[#0B192C] flex flex-col items-center justify-center text-white gap-4">
         <img
@@ -132,10 +253,45 @@ export default function App() {
     );
   }
 
+  if (workspaceError) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8 space-y-4 text-center">
+          <h1 className="font-display text-xl font-bold text-[#0B192C]">
+            Workspace Initialization Error
+          </h1>
+          <p className="text-sm text-slate-600 break-words">{workspaceError}</p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => auth.currentUser && hydrateWorkspace(auth.currentUser)}
+              className="px-4 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Protected Route Guard: Unauthenticated or unverified users ALWAYS see Login / Verification view
   if (!user) {
     return (
       <>
-        <LoginPage onAuthenticated={handleAuthenticated} />
+        <LoginPage
+          initialMode={getInitialAuthModeFromUrl()}
+          pendingVerificationEmail={unverifiedFirebaseUser?.email || null}
+          onRefreshVerification={handleRefreshVerification}
+          onModeChange={syncAuthPath}
+        />
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
@@ -149,7 +305,7 @@ export default function App() {
             key={`dash-${dataVersion}`}
             settings={settings}
             departments={departments}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -170,7 +326,7 @@ export default function App() {
             department={dept}
             departments={departments}
             settings={settings}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -181,7 +337,7 @@ export default function App() {
             key={`emps-${dataVersion}`}
             settings={settings}
             departments={departments}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -193,7 +349,7 @@ export default function App() {
             departments={departments}
             initialDepartmentId={route.departmentId}
             initialDate={route.date}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -203,7 +359,7 @@ export default function App() {
             mode="monthly"
             settings={settings}
             departments={departments}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
           />
         );
       case 'incentive-statements':
@@ -212,7 +368,7 @@ export default function App() {
             mode="yearly-statement"
             settings={settings}
             departments={departments}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
           />
         );
       case 'employee-profile':
@@ -223,7 +379,7 @@ export default function App() {
             initialTab={route.initialTab}
             settings={settings}
             departments={departments}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -232,7 +388,7 @@ export default function App() {
           <DailyReportView
             key={`drep-${dataVersion}`}
             settings={settings}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -241,7 +397,7 @@ export default function App() {
           <MonthlyReportView
             key={`mrep-${dataVersion}`}
             settings={settings}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -250,7 +406,7 @@ export default function App() {
           <YearlyReportView
             key={`yrep-${dataVersion}`}
             settings={settings}
-            onNavigate={setRoute}
+            onNavigate={navigateTo}
             onNotify={notify}
           />
         );
@@ -288,12 +444,20 @@ export default function App() {
         settings={settings}
         departments={departments}
         route={route}
-        onNavigate={setRoute}
+        onNavigate={navigateTo}
         onLogout={handleLogout}
       >
         {renderMainPage()}
       </AppShell>
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   );
 }

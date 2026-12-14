@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Save, ShieldPlus, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  KeyRound,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+} from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import type { AdminUser, AppSettings, DepartmentItem } from '../types/app';
 import { MONTH_NAMES } from '../utils/attendanceLogic';
@@ -20,7 +26,7 @@ interface AdminRow {
   isActive: boolean;
 }
 
-const DEFAULT_LOGO = '/src/assets/images/hotel_thavasi_emblem_1797277740510.jpg';
+const DEFAULT_LOGO = '/images/hotel-thavasi-emblem.jpg';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   user,
@@ -43,13 +49,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Security & Admin management
+  // Authorized account overview & password change
   const [admins, setAdmins] = useState<AdminRow[]>([]);
-  const [newAdminName, setNewAdminName] = useState('');
-  const [newAdminEmail, setNewAdminEmail] = useState('');
-  const [newAdminPassword, setNewAdminPassword] = useState('');
-  const [addingAdmin, setAddingAdmin] = useState(false);
-
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -78,28 +79,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEndMonth(derivedEnd);
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      onNotify('error', 'Please upload a PNG, JPEG, or WebP logo image.');
-      return;
-    }
-    if (file.size > 1024 * 1024) {
-      onNotify('error', 'Logo file size must be under 1 MB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setHotelLogo(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedLogo = hotelLogo.trim() || DEFAULT_LOGO;
+    if (trimmedLogo.length > 500) {
+      onNotify(
+        'error',
+        'Logo URL must be 500 characters or fewer. Please use a hosted image URL or the default crest.',
+      );
+      return;
+    }
+    if (
+      !trimmedLogo.startsWith('/') &&
+      !trimmedLogo.startsWith('https://') &&
+      !trimmedLogo.startsWith('http://')
+    ) {
+      onNotify(
+        'error',
+        'Logo URL must start with "/", "https://", or "http://".',
+      );
+      return;
+    }
+
     setSavingSettings(true);
     try {
       const res = await apiRequest<{
@@ -109,7 +110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         method: 'PUT',
         body: JSON.stringify({
           hotelName,
-          hotelLogo,
+          hotelLogo: trimmedLogo,
           dailyIncentiveAmount,
           reportingYearStartMonth: startMonth,
           reportingYearEndMonth: endMonth,
@@ -121,7 +122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onUpdated(res.settings, res.departments);
       onNotify(
         'success',
-        'Hotel settings and department names saved. Historical incentive records retain their original rates.',
+        'Hotel settings and department names saved to Cloud Firestore. Historical incentive records retain their original rates.',
       );
     } catch (err) {
       onNotify(
@@ -135,6 +136,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentPassword) {
+      onNotify('error', 'Please enter your current password.');
+      return;
+    }
     if (newPassword.length < 8) {
       onNotify('error', 'New password must be at least 8 characters.');
       return;
@@ -152,7 +157,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
-      onNotify('success', 'Administrator password updated successfully.');
+      onNotify('success', 'Account password updated successfully.');
     } catch (err) {
       onNotify(
         'error',
@@ -160,33 +165,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       );
     } finally {
       setChangingPassword(false);
-    }
-  };
-
-  const handleAddAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAddingAdmin(true);
-    try {
-      const res = await apiRequest<{ admin: AdminRow }>('/api/admins', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: newAdminName,
-          email: newAdminEmail,
-          password: newAdminPassword || undefined,
-        }),
-      });
-      setAdmins((prev) => [...prev, res.admin]);
-      setNewAdminName('');
-      setNewAdminEmail('');
-      setNewAdminPassword('');
-      onNotify('success', `Authorized administrator ${res.admin.email}.`);
-    } catch (err) {
-      onNotify(
-        'error',
-        err instanceof ApiError ? err.message : 'Failed to authorize administrator.',
-      );
-    } finally {
-      setAddingAdmin(false);
     }
   };
 
@@ -198,7 +176,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </h1>
         <p className="text-sm text-slate-600 mt-1">
           Configure hotel branding, daily attendance incentive rate, department
-          names, reporting year cycle, and authorized administrators.
+          names, reporting year cycle, and Firebase account security.
         </p>
       </div>
 
@@ -232,6 +210,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               id="set-hotel-name"
               type="text"
               required
+              maxLength={120}
               value={hotelName}
               onChange={(e) => setHotelName(e.target.value)}
               className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B192C]"
@@ -239,33 +218,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div>
-            <span className="block text-sm font-medium text-slate-700 mb-1.5">
-              Hotel Logo
-            </span>
-            <div className="flex items-center gap-4">
+            <label
+              htmlFor="set-hotel-logo"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Hotel Logo URL
+            </label>
+            <div className="flex items-center gap-3">
               <img
-                src={hotelLogo}
+                src={hotelLogo || DEFAULT_LOGO}
                 alt="Hotel Logo Preview"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-[#0B192C]"
+                className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-[#0B192C] shrink-0"
               />
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Upload Logo</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleLogoUpload}
-                  className="hidden"
-                />
-              </label>
+              <input
+                id="set-hotel-logo"
+                type="text"
+                maxLength={500}
+                value={hotelLogo}
+                onChange={(e) => setHotelLogo(e.target.value)}
+                placeholder="/images/hotel-thavasi-emblem.jpg"
+                className="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B192C]"
+              />
               {hotelLogo !== DEFAULT_LOGO && (
                 <button
                   type="button"
                   onClick={() => setHotelLogo(DEFAULT_LOGO)}
-                  className="text-xs text-slate-600 hover:underline cursor-pointer"
+                  title="Reset to Hotel Thavasi Crest"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 cursor-pointer shrink-0"
                 >
-                  Reset Crest
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
                 </button>
               )}
             </div>
@@ -289,9 +272,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full px-3.5 py-2 text-sm font-mono-num border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B192C]"
             />
             <p className="text-xs text-slate-500 mt-1">
-              Default is ₹10 per PRESENT day. Changing this only affects newly marked
-              PRESENT attendance; historical incentive records keep their original
-              applicable rate.
+              Default is ₹10 per PRESENT day. Changing this only affects newly
+              marked PRESENT attendance; historical incentive records keep their
+              original applicable rate.
             </p>
           </div>
 
@@ -393,6 +376,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   id={`dept-name-${d.id}`}
                   type="text"
                   required
+                  maxLength={60}
                   value={d.name}
                   onChange={(e) =>
                     setDeptEdits((prev) =>
@@ -409,149 +393,146 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </form>
 
-      {/* Password & Authorized Administrators */}
+      {/* Account Security & Firebase Authentication Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <form
-          onSubmit={handleChangePassword}
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
-        >
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2 text-[#0B192C]">
             <KeyRound className="w-4 h-4" />
             <h2 className="font-display text-base font-bold">
-              Update Administrator Password
+              Account Password Security
             </h2>
           </div>
           <p className="text-xs text-slate-500">
-            Signed in as <strong>{user.email}</strong>.
+            Signed in as <strong>{user.email}</strong> via{' '}
+            <strong className="capitalize">{user.authProvider}</strong>{' '}
+            authentication.
           </p>
 
-          {user.authProvider === 'password' && (
-            <div>
-              <label
-                htmlFor="cur-pw"
-                className="block text-xs font-medium text-slate-700 mb-1"
-              >
-                Current Password
-              </label>
-              <input
-                id="cur-pw"
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
+          {user.authProvider === 'google' ? (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 leading-relaxed space-y-2">
+              <p className="font-semibold text-[#0B192C]">
+                Managed by Google Account Security
+              </p>
+              <p>
+                Your Hotel Thavasi session is authenticated using Google Sign-In.
+                To change your password or 2-Step Verification settings, manage
+                your Google Account security settings directly.
+              </p>
             </div>
+          ) : (
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="cur-pw"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Current Password
+                </label>
+                <input
+                  id="cur-pw"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-pw"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  New Password (min. 8 characters)
+                </label>
+                <input
+                  id="new-pw"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="confirm-new-pw"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Confirm New Password
+                </label>
+                <input
+                  id="confirm-new-pw"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] disabled:opacity-60 cursor-pointer"
+              >
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </button>
+            </form>
           )}
-
-          <div>
-            <label
-              htmlFor="new-pw"
-              className="block text-xs font-medium text-slate-700 mb-1"
-            >
-              New Password (min. 8 characters)
-            </label>
-            <input
-              id="new-pw"
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="confirm-new-pw"
-              className="block text-xs font-medium text-slate-700 mb-1"
-            >
-              Confirm New Password
-            </label>
-            <input
-              id="confirm-new-pw"
-              type="password"
-              required
-              minLength={8}
-              value={confirmNewPassword}
-              onChange={(e) => setConfirmNewPassword(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={changingPassword}
-            className="px-4 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] disabled:opacity-60 cursor-pointer"
-          >
-            {changingPassword ? 'Updating...' : 'Update Password'}
-          </button>
-        </form>
+        </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2 text-[#0B192C]">
-            <ShieldPlus className="w-4 h-4" />
+            <ShieldCheck className="w-4 h-4" />
             <h2 className="font-display text-base font-bold">
-              Authorized Administrators ({admins.length})
+              Authorized Account &amp; Workspace Protection
             </h2>
           </div>
 
           <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg text-xs">
-            {admins.map((a) => (
+            {(admins.length > 0
+              ? admins
+              : [
+                  {
+                    id: 1,
+                    name: user.name,
+                    email: user.email,
+                    role: user.role,
+                    isActive: true,
+                  },
+                ]
+            ).map((a) => (
               <li
                 key={a.id}
-                className="px-3.5 py-2.5 flex items-center justify-between"
+                className="px-3.5 py-3 flex items-center justify-between gap-3"
               >
-                <div>
-                  <p className="font-semibold text-[#0B192C]">{a.name}</p>
-                  <p className="text-slate-500">{a.email}</p>
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#0B192C] truncate">{a.name}</p>
+                  <p className="text-slate-500 truncate">{a.email}</p>
                 </div>
-                <span className="text-emerald-700 font-semibold">Admin</span>
+                <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{a.role === 'admin' ? 'Admin' : 'Verified'}</span>
+                </span>
               </li>
             ))}
           </ul>
 
-          <form onSubmit={handleAddAdmin} className="pt-2 space-y-3">
-            <p className="text-xs font-semibold text-slate-700">
-              Authorize Another Hotel Administrator (Email or Google Account)
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 leading-relaxed space-y-1.5">
+            <p className="font-semibold text-[#0B192C]">
+              Firebase Authentication &amp; Cloud Firestore Rules
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="text"
-                required
-                aria-label="New administrator name"
-                value={newAdminName}
-                onChange={(e) => setNewAdminName(e.target.value)}
-                placeholder="Full Name"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-              <input
-                type="email"
-                required
-                aria-label="New administrator email"
-                value={newAdminEmail}
-                onChange={(e) => setNewAdminEmail(e.target.value)}
-                placeholder="Email Address"
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <input
-              type="password"
-              aria-label="Optional password for new administrator"
-              value={newAdminPassword}
-              onChange={(e) => setNewAdminPassword(e.target.value)}
-              placeholder="Optional password (leave blank for Google Sign-In only)"
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-            />
-            <button
-              type="submit"
-              disabled={addingAdmin}
-              className="px-4 py-2 text-sm font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-            >
-              {addingAdmin ? 'Adding...' : 'Authorize Administrator'}
-            </button>
-          </form>
+            <p>
+              Additional hotel managers can create an account from the Login
+              screen using Email &amp; Password or Google Sign-In. Cloud Firestore
+              security rules isolate each workspace by verified user ID and prevent
+              unauthorized access.
+            </p>
+          </div>
         </div>
       </div>
     </div>

@@ -361,3 +361,42 @@ export function validateBackupPayload(payload: unknown): BackupValidationResult 
   }
   return { valid: true };
 }
+
+export interface RegistrationValidationInput {
+  fullName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}
+
+export interface RegistrationValidationResult {
+  valid: boolean;
+  error?: string;
+}
+
+export function validateRegistrationInput(
+  input: RegistrationValidationInput,
+): RegistrationValidationResult {
+  const fullName = input.fullName.trim();
+  const email = input.email.trim();
+  const password = input.password;
+  const confirmPassword = input.confirmPassword;
+
+  if (fullName.length < 2) {
+    return { valid: false, error: 'Please enter your full name (at least 2 characters).' };
+  }
+  if (fullName.length > 100) {
+    return { valid: false, error: 'Full name must be 100 characters or fewer.' };
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { valid: false, error: 'Please enter a valid email address.' };
+  }
+  if (password.length < 8) {
+    return { valid: false, error: 'Password must be at least 8 characters long.' };
+  }
+  if (password !== confirmPassword) {
+    return { valid: false, error: 'Passwords do not match. Please confirm your password.' };
+  }
+  return { valid: true };
+}
+

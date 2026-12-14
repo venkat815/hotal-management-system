@@ -3,11 +3,16 @@ import {
   DatabaseBackup,
   Download,
   FileSpreadsheet,
+  FileText,
   Upload,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
 import { getTodayIsoDate, validateBackupPayload } from '../utils/attendanceLogic';
-import { downloadJsonFile, exportToExcel } from '../utils/exporters';
+import {
+  downloadCsvFile,
+  downloadJsonFile,
+  exportToExcel,
+} from '../utils/exporters';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface BackupRestoreViewProps {
@@ -30,6 +35,7 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [downloadingCsvBackup, setDownloadingCsvBackup] = useState(false);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<ParsedBackupPreview | null>(
     null,
@@ -45,7 +51,7 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
         backup,
         `Hotel_Thavasi_Full_Backup_${getTodayIsoDate()}.json`,
       );
-      onNotify('success', 'Full database backup downloaded successfully.');
+      onNotify('success', 'Full Cloud Firestore JSON backup downloaded successfully.');
     } catch (err) {
       onNotify(
         'error',
@@ -56,10 +62,37 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
     }
   };
 
+  const handleDownloadCsvBackup = async () => {
+    setDownloadingCsvBackup(true);
+    try {
+      const res = await apiRequest<{
+        dataset: string;
+        rows: Record<string, string | number | null>[];
+      }>('/api/backup/export/attendance');
+      downloadCsvFile(
+        res.rows,
+        `Hotel_Thavasi_Attendance_Backup_${getTodayIsoDate()}.csv`,
+      );
+      onNotify(
+        'success',
+        `Downloaded CSV backup with ${res.rows.length} attendance record(s).`,
+      );
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof ApiError ? err.message : 'Failed to download CSV backup.',
+      );
+    } finally {
+      setDownloadingCsvBackup(false);
+    }
+  };
+
   const handleExportDataset = async (
     dataset: 'employees' | 'attendance' | 'incentives',
+    format: 'excel' | 'csv',
   ) => {
-    setExportingKey(dataset);
+    const key = `${dataset}-${format}`;
+    setExportingKey(key);
     try {
       const res = await apiRequest<{
         dataset: string;
@@ -70,11 +103,25 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
         attendance: 'Attendance',
         incentives: 'Incentive_Records',
       };
-      await exportToExcel(
-        [{ sheetName: labelMap[dataset], rows: res.rows }],
-        `Hotel_Thavasi_${labelMap[dataset]}_${getTodayIsoDate()}.xlsx`,
-      );
-      onNotify('success', `Exported ${res.rows.length} ${dataset} record(s) to Excel.`);
+      if (format === 'csv') {
+        downloadCsvFile(
+          res.rows,
+          `Hotel_Thavasi_${labelMap[dataset]}_${getTodayIsoDate()}.csv`,
+        );
+        onNotify(
+          'success',
+          `Exported ${res.rows.length} ${dataset} record(s) to CSV.`,
+        );
+      } else {
+        await exportToExcel(
+          [{ sheetName: labelMap[dataset], rows: res.rows }],
+          `Hotel_Thavasi_${labelMap[dataset]}_${getTodayIsoDate()}.xlsx`,
+        );
+        onNotify(
+          'success',
+          `Exported ${res.rows.length} ${dataset} record(s) to Excel.`,
+        );
+      }
     } catch (err) {
       onNotify(
         'error',
@@ -115,7 +162,10 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
       });
       setConfirmOpen(true);
     } catch {
-      onNotify('error', 'Could not parse backup file. Please upload a valid JSON backup.');
+      onNotify(
+        'error',
+        'Could not parse backup file. Please upload a valid JSON backup.',
+      );
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -157,11 +207,12 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-[#0B192C]">
-          Database Backup &amp; Restore
+          Backup &amp; Restore
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Download complete PostgreSQL snapshots, restore historical backups safely,
-          or export individual Excel datasets for auditing.
+          Download complete Cloud Firestore JSON or CSV backups, restore historical
+          snapshots safely with confirmation, or export individual Excel and CSV
+          datasets.
         </p>
       </div>
 
@@ -173,16 +224,16 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
               <DatabaseBackup className="w-5 h-5" />
             </div>
             <h2 className="font-display text-lg font-bold text-[#0B192C]">
-              Download Full Database Backup
+              Download Database Backup (JSON / CSV)
             </h2>
             <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-              Creates a complete JSON snapshot containing all 7 departments,
-              employees (including archived staff), historical daily attendance
-              records, ₹10 incentive transactions with original rates, and hotel
-              settings.
+              Export a full JSON snapshot of all 7 departments, active and archived
+              employees, historical daily attendance records, ₹10 incentive
+              transactions, and settings — or download a CSV register for quick
+              spreadsheet review.
             </p>
           </div>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleDownloadFullBackup}
@@ -192,8 +243,19 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
               <Download className="w-4 h-4" />
               <span>
                 {downloadingBackup
-                  ? 'Preparing Backup...'
-                  : 'Download Full Database Backup'}
+                  ? 'Preparing JSON...'
+                  : 'Download Full JSON Backup'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCsvBackup}
+              disabled={downloadingCsvBackup}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              <span>
+                {downloadingCsvBackup ? 'Preparing CSV...' : 'Download CSV Backup'}
               </span>
             </button>
           </div>
@@ -208,9 +270,9 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
               Restore Database Backup
             </h2>
             <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-              Upload a previously exported Hotel Thavasi JSON backup file. You will
-              be shown the exact record summary and asked to confirm before
-              restoring inside an atomic database transaction.
+              Upload a previously exported Hotel Thavasi JSON backup file. Every
+              record is validated and summarized for your confirmation before
+              restoring to Cloud Firestore.
             </p>
           </div>
           <div>
@@ -234,15 +296,15 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
         </div>
       </div>
 
-      {/* Individual Excel Exports */}
+      {/* Individual Dataset Exports (Excel & CSV) */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <div>
           <h2 className="font-display text-base font-bold text-[#0B192C]">
-            Individual Dataset Exports (Excel)
+            Individual Dataset Exports (Excel &amp; CSV)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Download clean Excel spreadsheets for accounting, payroll review, or
-            offline archiving.
+            Download clean Excel spreadsheets or CSV files for accounting, payroll
+            review, or offline archiving.
           </p>
         </div>
 
@@ -253,23 +315,34 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
                 Export Employee Data
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                All active &amp; archived staff with IDs, mobile numbers, departments,
-                and joining dates.
+                All active &amp; archived staff with IDs, mobile numbers,
+                departments, and joining dates.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleExportDataset('employees')}
-              disabled={exportingKey === 'employees'}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>
-                {exportingKey === 'employees'
-                  ? 'Exporting...'
-                  : 'Export Employee Data'}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportDataset('employees', 'excel')}
+                disabled={exportingKey === 'employees-excel'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'employees-excel' ? 'Exporting...' : 'Excel'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportDataset('employees', 'csv')}
+                disabled={exportingKey === 'employees-csv'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'employees-csv' ? 'Exporting...' : 'CSV'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4">
@@ -278,22 +351,34 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
                 Export Attendance Data
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Complete chronological register of Present, Leave, and Absent records.
+                Complete chronological register of Present, Leave, and Absent
+                records.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleExportDataset('attendance')}
-              disabled={exportingKey === 'attendance'}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>
-                {exportingKey === 'attendance'
-                  ? 'Exporting...'
-                  : 'Export Attendance Data'}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportDataset('attendance', 'excel')}
+                disabled={exportingKey === 'attendance-excel'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'attendance-excel' ? 'Exporting...' : 'Excel'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportDataset('attendance', 'csv')}
+                disabled={exportingKey === 'attendance-csv'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'attendance-csv' ? 'Exporting...' : 'CSV'}
+                </span>
+              </button>
+            </div>
           </div>
 
           <div className="border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-4">
@@ -302,22 +387,34 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
                 Export Incentive Data
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Every daily ₹10 incentive transaction linked to employee ID and date.
+                Every daily ₹10 incentive transaction linked to employee ID and
+                date.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleExportDataset('incentives')}
-              disabled={exportingKey === 'incentives'}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>
-                {exportingKey === 'incentives'
-                  ? 'Exporting...'
-                  : 'Export Incentive Data'}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExportDataset('incentives', 'excel')}
+                disabled={exportingKey === 'incentives-excel'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'incentives-excel' ? 'Exporting...' : 'Excel'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportDataset('incentives', 'csv')}
+                disabled={exportingKey === 'incentives-csv'}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  {exportingKey === 'incentives-csv' ? 'Exporting...' : 'CSV'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -327,7 +424,7 @@ export const BackupRestoreView: React.FC<BackupRestoreViewProps> = ({
         title="Confirm Database Restore"
         description={
           pendingRestore
-            ? `This will replace current employee, attendance, and incentive records with the backup exported on ${pendingRestore.exportedAt} (${pendingRestore.departmentCount} departments, ${pendingRestore.employeeCount} employees, ${pendingRestore.attendanceCount} attendance records, ${pendingRestore.incentiveCount} incentive records). Historical rates inside the backup will be preserved. Proceed?`
+            ? `This will replace current employee, attendance, and incentive records in Cloud Firestore with the backup exported on ${pendingRestore.exportedAt} (${pendingRestore.departmentCount} departments, ${pendingRestore.employeeCount} employees, ${pendingRestore.attendanceCount} attendance records, ${pendingRestore.incentiveCount} incentive records). Historical rates inside the backup will be preserved. Proceed?`
             : ''
         }
         confirmLabel="Restore Backup Now"
