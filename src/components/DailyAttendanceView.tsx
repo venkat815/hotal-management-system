@@ -25,6 +25,11 @@ import {
   type AttendanceStatus,
 } from '../utils/attendanceLogic';
 import {
+  detectActionEffectFromDepartment,
+  type ActionEffectType,
+  type EffectOrigin,
+} from '../utils/effectAnimations';
+import {
   detectFoodCategoryFromDepartment,
   type FoodAnimationCategory,
 } from '../utils/shortcutsAndAnimations';
@@ -39,6 +44,7 @@ interface DailyAttendanceViewProps {
   onNotify: (type: 'success' | 'error', text: string) => void;
   onRequestAddEmployee?: () => void;
   onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
   refreshSignal?: number;
 }
 
@@ -52,6 +58,7 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
   onNotify,
   onRequestAddEmployee,
   onTriggerFoodAnimation,
+  onTriggerActionEffect,
   refreshSignal = 0,
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(
@@ -328,6 +335,10 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
                   detectFoodCategoryFromDepartment(dept.code) ||
                   detectFoodCategoryFromDepartment(dept.name);
                 if (cat) onTriggerFoodAnimation?.(cat);
+                const effect =
+                  detectActionEffectFromDepartment(dept.code) ||
+                  detectActionEffectFromDepartment(dept.name);
+                if (effect) onTriggerActionEffect?.(effect);
               }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 selectedDeptId === dept.id

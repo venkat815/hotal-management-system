@@ -32,6 +32,10 @@ import type {
   DepartmentItem,
   GlobalSearchResult,
 } from '../types/app';
+import type {
+  ActionEffectType,
+  EffectOrigin,
+} from '../utils/effectAnimations';
 
 interface AppShellProps {
   user: AdminUser;
@@ -40,6 +44,7 @@ interface AppShellProps {
   route: ActiveRoute;
   onNavigate: (route: ActiveRoute) => void;
   onLogout: () => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
   children: React.ReactNode;
 }
 
@@ -91,6 +96,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   route,
   onNavigate,
   onLogout,
+  onTriggerActionEffect,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -165,9 +171,9 @@ export const AppShell: React.FC<AppShellProps> = ({
         >
           <img
             src={settings.hotelLogo}
-            alt={`${settings.hotelName} crest`}
+            alt={`${settings.hotelName} logo`}
             referrerPolicy="no-referrer"
-            className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0 bg-[#071222]"
+            className="w-10 h-10 rounded-lg object-contain bg-[#FAF8F3] p-0.5 border border-white/20 shrink-0"
           />
           <div className="min-w-0">
             <p className="font-display text-sm font-bold text-white truncate">
@@ -297,7 +303,14 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => navigateAndClose({ page: 'incentive-statements' })}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onTriggerActionEffect?.('INCENTIVE', {
+                  x: rect.left + rect.width / 2,
+                  y: rect.top + rect.height / 2,
+                });
+                navigateAndClose({ page: 'incentive-statements' });
+              }}
               className={navItemClass(route.page === 'incentive-statements')}
             >
               <Award className="w-4 h-4 shrink-0" />

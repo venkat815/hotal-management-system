@@ -32,7 +32,8 @@ interface LoginPageProps {
 type AuthViewMode = 'login' | 'register' | 'forgot';
 
 const DEFAULT_HOTEL_NAME = 'HOTEL THAVASI';
-const DEFAULT_HOTEL_LOGO = '/images/hotel-thavasi-emblem.jpg';
+const DEFAULT_HOTEL_LOGO =
+  '/assets/aistudio/Gemini_Generated_Image_91st0d91st0d91st_9fff1c20.png';
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   initialMode = 'login',
@@ -206,9 +207,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <div className="relative z-10 flex items-center gap-4">
           <img
             src={DEFAULT_HOTEL_LOGO}
-            alt={`${DEFAULT_HOTEL_NAME} emblem`}
+            alt={`${DEFAULT_HOTEL_NAME} logo`}
             referrerPolicy="no-referrer"
-            className="w-12 h-12 rounded-lg object-cover border border-white/15 bg-[#0B192C]"
+            className="w-14 h-14 rounded-xl object-contain bg-[#FAF8F3] p-0.5 border border-white/20 shadow-sm"
           />
           <div>
             <p className="font-display text-lg font-bold tracking-tight text-white">
@@ -260,9 +261,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="flex items-center gap-3 mb-6 lg:hidden">
             <img
               src={DEFAULT_HOTEL_LOGO}
-              alt={`${DEFAULT_HOTEL_NAME} emblem`}
+              alt={`${DEFAULT_HOTEL_NAME} logo`}
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-[#0B192C]"
+              className="w-12 h-12 rounded-lg object-contain bg-[#FAF8F3] p-0.5 border border-slate-200 shrink-0"
             />
             <div>
               <p className="font-display text-base font-bold text-[#0B192C]">

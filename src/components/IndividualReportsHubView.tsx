@@ -8,12 +8,18 @@ import type {
   EmployeeRow,
 } from '../types/app';
 import { formatCurrency } from '../utils/attendanceLogic';
+import {
+  detectActionEffectFromDepartment,
+  type ActionEffectType,
+  type EffectOrigin,
+} from '../utils/effectAnimations';
 
 interface IndividualReportsHubViewProps {
   mode: 'monthly' | 'yearly-statement';
   settings: AppSettings;
   departments: DepartmentItem[];
   onNavigate: (route: ActiveRoute) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const IndividualReportsHubView: React.FC<IndividualReportsHubViewProps> = ({
@@ -21,6 +27,7 @@ export const IndividualReportsHubView: React.FC<IndividualReportsHubViewProps> =
   settings,
   departments,
   onNavigate,
+  onTriggerActionEffect,
 }) => {
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [search, setSearch] = useState('');
@@ -80,7 +87,17 @@ export const IndividualReportsHubView: React.FC<IndividualReportsHubViewProps> =
         <select
           aria-label="Filter by department"
           value={deptId}
-          onChange={(e) => setDeptId(e.target.value)}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            setDeptId(nextId);
+            if (nextId) {
+              const dept = departments.find((d) => String(d.id) === nextId);
+              const effect =
+                detectActionEffectFromDepartment(dept?.code) ||
+                detectActionEffectFromDepartment(dept?.name);
+              if (effect) onTriggerActionEffect?.(effect);
+            }
+          }}
           className="sm:w-52 px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
         >
           <option value="">All Departments</option>
@@ -160,13 +177,18 @@ export const IndividualReportsHubView: React.FC<IndividualReportsHubViewProps> =
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            onTriggerActionEffect?.('INCENTIVE', {
+                              x: rect.left + rect.width / 2,
+                              y: rect.top + rect.height / 2,
+                            });
                             onNavigate({
                               page: 'employee-profile',
                               employeeId: emp.id,
                               initialTab: 'yearly',
-                            })
-                          }
+                            });
+                          }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0B192C] rounded-md hover:bg-[#13294B] cursor-pointer"
                         >
                           <Award className="w-3.5 h-3.5" />

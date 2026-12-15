@@ -30,7 +30,8 @@ interface AdminRow {
   isActive: boolean;
 }
 
-const DEFAULT_LOGO = '/images/hotel-thavasi-emblem.jpg';
+const DEFAULT_LOGO =
+  '/assets/aistudio/Gemini_Generated_Image_91st0d91st0d91st_9fff1c20.png';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   user,
@@ -277,7 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 src={hotelLogo || DEFAULT_LOGO}
                 alt="Hotel Logo Preview"
                 referrerPolicy="no-referrer"
-                className="w-10 h-10 rounded-lg object-cover border border-slate-200 bg-[#0B192C] shrink-0"
+                className="w-12 h-12 rounded-lg object-contain bg-[#FAF8F3] p-0.5 border border-slate-200 shrink-0"
               />
               <input
                 id="set-hotel-logo"
@@ -285,7 +286,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 maxLength={500}
                 value={hotelLogo}
                 onChange={(e) => setHotelLogo(e.target.value)}
-                placeholder="/images/hotel-thavasi-emblem.jpg"
+                placeholder={DEFAULT_LOGO}
                 className="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B192C]"
               />
               {hotelLogo !== DEFAULT_LOGO && (

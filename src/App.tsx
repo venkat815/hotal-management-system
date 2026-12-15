@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { ActionEffectsOverlay } from './components/ActionEffectsOverlay';
 import { AppShell } from './components/AppShell';
 import { BackupRestoreView } from './components/BackupRestoreView';
 import { DailyAttendanceView } from './components/DailyAttendanceView';
@@ -39,6 +40,13 @@ import type {
   EmployeeRow,
 } from './types/app';
 import {
+  createActionEffectBurst,
+  detectActionEffectFromDepartment,
+  type ActionEffectBurst,
+  type ActionEffectType,
+  type EffectOrigin,
+} from './utils/effectAnimations';
+import {
   detectFoodCategoryFromDepartment,
   resolveGlobalShortcutAction,
   type FoodAnimationCategory,
@@ -47,7 +55,7 @@ import {
 const DEFAULT_SETTINGS: AppSettings = {
   id: 1,
   hotelName: 'HOTEL THAVASI',
-  hotelLogo: '/images/hotel-thavasi-emblem.jpg',
+  hotelLogo: '/assets/aistudio/Gemini_Generated_Image_91st0d91st0d91st_9fff1c20.png',
   dailyIncentiveAmount: 10,
   reportingYearStartMonth: 11,
   reportingYearEndMonth: 10,
@@ -104,9 +112,11 @@ function AppContent() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [foodBurst, setFoodBurst] = useState<FoodBurstEvent | null>(null);
+  const [actionEffects, setActionEffects] = useState<ActionEffectBurst[]>([]);
   const [globalAddModalOpen, setGlobalAddModalOpen] = useState(false);
 
   const foodBurstSeqRef = useRef(0);
+  const actionEffectSeqRef = useRef(0);
   const lastFoodSelectionRef = useRef<FoodAnimationCategory | null>(null);
   const savingShortcutRef = useRef(false);
 
@@ -129,6 +139,27 @@ function AppContent() {
     }
   }, []);
 
+  const triggerActionEffect = useCallback(
+    (type: ActionEffectType, origin?: EffectOrigin) => {
+      actionEffectSeqRef.current += 1;
+      const nextId = actionEffectSeqRef.current;
+      let clampedOrigin = origin;
+      if (origin && typeof window !== 'undefined') {
+        clampedOrigin = {
+          x: Math.max(60, Math.min(window.innerWidth - 60, Math.round(origin.x))),
+          y: Math.max(60, Math.min(window.innerHeight - 60, Math.round(origin.y))),
+        };
+      }
+      const burst = createActionEffectBurst(nextId, type, clampedOrigin);
+      setActionEffects((prev) => [...prev.slice(-3), burst]);
+    },
+    [],
+  );
+
+  const handleActionEffectComplete = useCallback((completedId: number) => {
+    setActionEffects((prev) => prev.filter((b) => b.burstId !== completedId));
+  }, []);
+
   const navigateTo = useCallback(
     (next: ActiveRoute) => {
       setRoute(next);
@@ -140,6 +171,12 @@ function AppContent() {
         if (category) {
           triggerFoodAnimation(category);
         }
+        const effect =
+          detectActionEffectFromDepartment(next.departmentCode) ||
+          detectActionEffectFromDepartment(matchedDept?.name);
+        if (effect) {
+          triggerActionEffect(effect);
+        }
       }
       try {
         const targetPath = getRoutePath(next);
@@ -150,7 +187,7 @@ function AppContent() {
         // Ignore history errors in restricted iframe contexts
       }
     },
-    [departments, triggerFoodAnimation],
+    [departments, triggerFoodAnimation, triggerActionEffect],
   );
 
   const syncAuthPath = useCallback((mode: 'login' | 'register' | 'forgot') => {
@@ -342,6 +379,7 @@ function AppContent() {
     setUnverifiedFirebaseUser(null);
     setGlobalAddModalOpen(false);
     setFoodBurst(null);
+    setActionEffects([]);
     setRoute({ page: 'dashboard' });
     syncAuthPath('login');
     notify('success', 'Signed out securely.');
@@ -352,9 +390,9 @@ function AppContent() {
       <div className="min-h-screen bg-[#0B192C] flex flex-col items-center justify-center text-white gap-4">
         <img
           src={DEFAULT_SETTINGS.hotelLogo}
-          alt="Hotel Thavasi Crest"
+          alt="Hotel Thavasi Logo"
           referrerPolicy="no-referrer"
-          className="w-14 h-14 rounded-xl border border-white/15 object-cover"
+          className="w-16 h-16 rounded-xl border border-white/20 bg-[#FAF8F3] p-1 object-contain"
         />
         <p className="font-display text-sm font-semibold tracking-wide text-slate-200">
           Loading Hotel Thavasi Attendance System...
@@ -418,6 +456,7 @@ function AppContent() {
             onNavigate={navigateTo}
             onNotify={notify}
             onTriggerFoodAnimation={triggerFoodAnimation}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'department': {
@@ -440,6 +479,7 @@ function AppContent() {
             onNavigate={navigateTo}
             onNotify={notify}
             onTriggerFoodAnimation={triggerFoodAnimation}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       }
@@ -452,6 +492,7 @@ function AppContent() {
             onNavigate={navigateTo}
             onNotify={notify}
             onTriggerFoodAnimation={triggerFoodAnimation}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'daily-attendance':
@@ -465,6 +506,7 @@ function AppContent() {
             onNavigate={navigateTo}
             onNotify={notify}
             onTriggerFoodAnimation={triggerFoodAnimation}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'individual-reports':
@@ -474,6 +516,7 @@ function AppContent() {
             settings={settings}
             departments={departments}
             onNavigate={navigateTo}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'incentive-statements':
@@ -483,6 +526,7 @@ function AppContent() {
             settings={settings}
             departments={departments}
             onNavigate={navigateTo}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'employee-profile':
@@ -495,6 +539,8 @@ function AppContent() {
             departments={departments}
             onNavigate={navigateTo}
             onNotify={notify}
+            onTriggerFoodAnimation={triggerFoodAnimation}
+            onTriggerActionEffect={triggerActionEffect}
           />
         );
       case 'daily-report':
@@ -565,6 +611,7 @@ function AppContent() {
         route={route}
         onNavigate={navigateTo}
         onLogout={handleLogout}
+        onTriggerActionEffect={triggerActionEffect}
       >
         {renderMainPage()}
       </AppShell>
@@ -573,6 +620,7 @@ function AppContent() {
         departments={departments}
         defaultDepartmentId={activeDepartmentId}
         onTriggerFoodAnimation={triggerFoodAnimation}
+        onTriggerActionEffect={triggerActionEffect}
         onClose={() => setGlobalAddModalOpen(false)}
         onSaved={handleGlobalEmployeeSaved}
       />
@@ -583,6 +631,10 @@ function AppContent() {
             current?.burstId === completedId ? null : current,
           )
         }
+      />
+      <ActionEffectsOverlay
+        bursts={actionEffects}
+        onComplete={handleActionEffectComplete}
       />
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </>

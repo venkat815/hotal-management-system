@@ -17,6 +17,11 @@ import type {
 } from '../types/app';
 import { formatCurrency, formatDisplayDate } from '../utils/attendanceLogic';
 import {
+  detectActionEffectFromDepartment,
+  type ActionEffectType,
+  type EffectOrigin,
+} from '../utils/effectAnimations';
+import {
   detectFoodCategoryFromDepartment,
   type FoodAnimationCategory,
 } from '../utils/shortcutsAndAnimations';
@@ -30,6 +35,7 @@ interface EmployeesViewProps {
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
   onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const EmployeesView: React.FC<EmployeesViewProps> = ({
@@ -39,6 +45,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
   onNavigate,
   onNotify,
   onTriggerFoodAnimation,
+  onTriggerActionEffect,
 }) => {
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -210,6 +217,10 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
                     detectFoodCategoryFromDepartment(dept?.code) ||
                     detectFoodCategoryFromDepartment(dept?.name);
                   if (cat) onTriggerFoodAnimation?.(cat);
+                  const effect =
+                    detectActionEffectFromDepartment(dept?.code) ||
+                    detectActionEffectFromDepartment(dept?.name);
+                  if (effect) onTriggerActionEffect?.(effect);
                 }
               }}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0B192C]"
@@ -407,6 +418,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         defaultDepartmentId={fixedDepartment?.id}
         editingEmployee={editingEmp}
         onTriggerFoodAnimation={onTriggerFoodAnimation}
+        onTriggerActionEffect={onTriggerActionEffect}
         onClose={() => {
           setModalOpen(false);
           setEditingEmp(null);

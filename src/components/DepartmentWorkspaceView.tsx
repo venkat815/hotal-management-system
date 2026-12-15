@@ -9,6 +9,10 @@ import type {
 import { DailyAttendanceView } from './DailyAttendanceView';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { EmployeesView } from './EmployeesView';
+import type {
+  ActionEffectType,
+  EffectOrigin,
+} from '../utils/effectAnimations';
 import type { FoodAnimationCategory } from '../utils/shortcutsAndAnimations';
 
 interface DepartmentWorkspaceViewProps {
@@ -18,6 +22,7 @@ interface DepartmentWorkspaceViewProps {
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
   onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = ({
@@ -27,6 +32,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
   onNavigate,
   onNotify,
   onTriggerFoodAnimation,
+  onTriggerActionEffect,
 }) => {
   const [activeTab, setActiveTab] = useState<'attendance' | 'employees'>(
     'attendance',
@@ -108,6 +114,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
           onNotify={onNotify}
           onRequestAddEmployee={() => setAddModalOpen(true)}
           onTriggerFoodAnimation={onTriggerFoodAnimation}
+          onTriggerActionEffect={onTriggerActionEffect}
           refreshSignal={refreshSignal}
         />
       ) : (
@@ -119,6 +126,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
           onNavigate={onNavigate}
           onNotify={onNotify}
           onTriggerFoodAnimation={onTriggerFoodAnimation}
+          onTriggerActionEffect={onTriggerActionEffect}
         />
       )}
 
@@ -127,6 +135,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
         departments={departments}
         defaultDepartmentId={department.id}
         onTriggerFoodAnimation={onTriggerFoodAnimation}
+        onTriggerActionEffect={onTriggerActionEffect}
         onClose={() => setAddModalOpen(false)}
         onSaved={handleEmployeeSaved}
       />

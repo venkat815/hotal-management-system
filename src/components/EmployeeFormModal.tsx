@@ -8,6 +8,11 @@ import {
 import type { DepartmentItem, EmployeeRow } from '../types/app';
 import { getTodayIsoDate } from '../utils/attendanceLogic';
 import {
+  detectActionEffectFromDepartment,
+  type ActionEffectType,
+  type EffectOrigin,
+} from '../utils/effectAnimations';
+import {
   detectFoodCategoryFromDepartment,
   type FoodAnimationCategory,
 } from '../utils/shortcutsAndAnimations';
@@ -20,6 +25,7 @@ interface EmployeeFormModalProps {
   onClose: () => void;
   onSaved: (employee: EmployeeRow, isEdit: boolean) => void;
   onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
@@ -30,6 +36,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   onClose,
   onSaved,
   onTriggerFoodAnimation,
+  onTriggerActionEffect,
 }) => {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -161,6 +168,12 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
       detectFoodCategoryFromDepartment(matched?.name);
     if (category) {
       onTriggerFoodAnimation?.(category);
+    }
+    const effect =
+      detectActionEffectFromDepartment(matched?.code) ||
+      detectActionEffectFromDepartment(matched?.name);
+    if (effect) {
+      onTriggerActionEffect?.(effect);
     }
   };
 

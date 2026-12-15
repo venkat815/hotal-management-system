@@ -32,6 +32,10 @@ import {
   getTodayIsoDate,
 } from '../utils/attendanceLogic';
 import { EmployeeFormModal } from './EmployeeFormModal';
+import type {
+  ActionEffectType,
+  EffectOrigin,
+} from '../utils/effectAnimations';
 import type { FoodAnimationCategory } from '../utils/shortcutsAndAnimations';
 
 interface DashboardViewProps {
@@ -40,6 +44,7 @@ interface DashboardViewProps {
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
   onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -48,6 +53,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onNotify,
   onTriggerFoodAnimation,
+  onTriggerActionEffect,
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIsoDate());
   const [data, setData] = useState<DashboardPayload | null>(null);
@@ -206,7 +212,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Row 2: Incentive & Current Month Attendance Summary */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-          <div className="bg-[#0B192C] text-white rounded-xl p-5 border border-[#13294B]">
+          <button
+            type="button"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              onTriggerActionEffect?.('INCENTIVE', {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+              });
+            }}
+            className="text-left bg-[#0B192C] text-white rounded-xl p-5 border border-[#13294B] hover:border-[#C89B3C] transition-colors cursor-pointer"
+          >
             <div className="flex items-center justify-between text-slate-300 text-xs font-medium">
               <span>Today&apos;s Incentive Amount</span>
               <IndianRupee className="w-4 h-4 text-[#C89B3C]" />
@@ -223,9 +239,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Calculated from Present records on{' '}
               {formatDisplayDate(selectedDate, settings.dateFormat)}
             </p>
-          </div>
+          </button>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <button
+            type="button"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              onTriggerActionEffect?.('INCENTIVE', {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+              });
+            }}
+            className="text-left bg-white border border-slate-200 hover:border-[#C89B3C] rounded-xl p-5 transition-colors cursor-pointer"
+          >
             <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
               <span>Current Month Attendance &amp; Incentive</span>
               <IndianRupee className="w-4 h-4 text-slate-400" />
@@ -243,9 +269,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {data?.summary.currentMonthLeave ?? 0} · Absent:{' '}
               {data?.summary.currentMonthAbsent ?? 0}
             </p>
-          </div>
+          </button>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <button
+            type="button"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              onTriggerActionEffect?.('INCENTIVE', {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+              });
+            }}
+            className="text-left bg-white border border-slate-200 hover:border-[#C89B3C] rounded-xl p-5 transition-colors cursor-pointer"
+          >
             <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
               <span>Total Yearly Incentive Amount</span>
               <IndianRupee className="w-4 h-4 text-slate-400" />
@@ -261,7 +297,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <p className="text-xs text-slate-500 mt-1.5">
               Reporting Year: {data?.reportingYear.label || 'November – October'}
             </p>
-          </div>
+          </button>
         </div>
       </section>
 
@@ -472,6 +508,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         open={addModalOpen}
         departments={departments}
         onTriggerFoodAnimation={onTriggerFoodAnimation}
+        onTriggerActionEffect={onTriggerActionEffect}
         onClose={() => setAddModalOpen(false)}
         onSaved={handleEmployeeAdded}
       />

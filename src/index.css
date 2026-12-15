@@ -74,6 +74,299 @@
   animation-fill-mode: forwards;
 }
 
+/* Billing & Cashier: Realistic fluttering currency bills popping up, rotating, and falling */
+@keyframes currencyBillFloatFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(24px, 40px, 0) scale(0.55) rotateZ(var(--bill-rot-start, -15deg)) rotateX(0deg);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(calc(var(--bill-drift-x, -120px) * 0.48), calc(var(--bill-peak-y, -240px) * 0.78), 0) scale(1.03) rotateZ(calc(var(--bill-rot-mid, 25deg) * 0.55)) rotateX(var(--bill-flip-x, 25deg));
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(var(--bill-drift-x, -120px), var(--bill-peak-y, -240px), 0) scale(1) rotateZ(var(--bill-rot-mid, 25deg)) rotateX(calc(var(--bill-flip-x, 25deg) * -0.7));
+  }
+  68% {
+    opacity: 0.96;
+    transform: translate3d(calc((var(--bill-drift-x, -120px) + var(--bill-end-x, -150px)) * 0.5), calc(var(--bill-peak-y, -240px) * 0.38), 0) scale(0.96) rotateZ(calc((var(--bill-rot-mid, 25deg) + var(--bill-rot-end, 85deg)) * 0.5)) rotateX(var(--bill-flip-x, 25deg));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bill-end-x, -150px), var(--bill-end-y, 150px), 0) scale(0.78) rotateZ(var(--bill-rot-end, 85deg)) rotateX(0deg);
+  }
+}
+
+.effect-currency-bill {
+  opacity: 0;
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.22));
+  animation-name: currencyBillFloatFall;
+  animation-timing-function: cubic-bezier(0.22, 0.85, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+/* Incentive: Golden coins bursting around button with 3D Y-axis spin and gravity fall */
+@keyframes goldCoinBurstSpin {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.35) rotateY(0deg) rotateZ(0deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(calc(var(--coin-dx-mid, 60px) * 0.65), calc(var(--coin-dy-mid, -90px) * 0.72), 0) scale(1.06) rotateY(calc(var(--coin-spin-y, 900deg) * 0.25)) rotateZ(calc(var(--coin-tilt-z, 15deg) * 0.5));
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(var(--coin-dx-mid, 60px), var(--coin-dy-mid, -90px), 0) scale(1) rotateY(calc(var(--coin-spin-y, 900deg) * 0.52)) rotateZ(var(--coin-tilt-z, 15deg));
+  }
+  78% {
+    opacity: 0.92;
+    transform: translate3d(var(--coin-dx-end, 85px), calc(var(--coin-dy-end, 180px) * 0.62), 0) scale(0.94) rotateY(calc(var(--coin-spin-y, 900deg) * 0.84)) rotateZ(calc(var(--coin-tilt-z, 15deg) * -0.5));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--coin-dx-end, 85px), var(--coin-dy-end, 180px), 0) scale(0.72) rotateY(var(--coin-spin-y, 900deg)) rotateZ(0deg);
+  }
+}
+
+.effect-gold-coin {
+  opacity: 0;
+  filter: drop-shadow(0 5px 8px rgba(180, 120, 15, 0.32));
+  animation-name: goldCoinBurstSpin;
+  animation-timing-function: cubic-bezier(0.2, 0.85, 0.35, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes goldSparkleTwinkle {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.2) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sparkle-dx, 40px) * 0.65), calc(var(--sparkle-dy, -40px) * 0.65), 0) scale(1.15) rotate(45deg);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate3d(var(--sparkle-dx, 40px), var(--sparkle-dy, -40px), 0) scale(0.85) rotate(90deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--sparkle-dx, 40px) * 1.15), calc(var(--sparkle-dy, -40px) * 1.15), 0) scale(0.1) rotate(135deg);
+  }
+}
+
+.effect-gold-sparkle {
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgba(245, 197, 66, 0.85));
+  animation-name: goldSparkleTwinkle;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+/* Kitchen: Pan tossing, spatula flipping, pot simmering, ingredients tossing, rising steam & sizzle */
+@keyframes kitchenPanToss {
+  0% {
+    opacity: 0;
+    transform: translate3d(30px, 120px, 0) scale(0.65) rotate(6deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -108px, 0) scale(1) rotate(-4deg);
+  }
+  34% {
+    opacity: 1;
+    transform: translate3d(-8px, -126px, 0) scale(1.03) rotate(-13deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(4px, -104px, 0) scale(0.99) rotate(4deg);
+  }
+  64% {
+    opacity: 1;
+    transform: translate3d(-6px, -120px, 0) scale(1.02) rotate(-10deg);
+  }
+  80% {
+    opacity: 0.92;
+    transform: translate3d(0, -90px, 0) scale(0.98) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(20px, 130px, 0) scale(0.72) rotate(10deg);
+  }
+}
+
+@keyframes kitchenSpatulaFlip {
+  0% {
+    opacity: 0;
+    transform: translate3d(40px, 110px, 0) scale(0.6) rotate(28deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-24px, -168px, 0) scale(1) rotate(-14deg);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(-44px, -186px, 0) scale(1.03) rotate(-38deg);
+  }
+  54% {
+    opacity: 1;
+    transform: translate3d(-18px, -158px, 0) scale(0.98) rotate(8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-40px, -180px, 0) scale(1.02) rotate(-30deg);
+  }
+  84% {
+    opacity: 0.9;
+    transform: translate3d(-10px, -120px, 0) scale(0.94) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(25px, 130px, 0) scale(0.68) rotate(22deg);
+  }
+}
+
+@keyframes kitchenPotSimmer {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 125px, 0) scale(0.65) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -96px, 0) scale(1) rotate(-1.5deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate3d(-2px, -102px, 0) scale(1.02) rotate(1.8deg);
+  }
+  46% {
+    opacity: 1;
+    transform: translate3d(2px, -95px, 0) scale(0.99) rotate(-1.8deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(-1px, -101px, 0) scale(1.01) rotate(1.5deg);
+  }
+  76% {
+    opacity: 0.95;
+    transform: translate3d(0, -92px, 0) scale(0.99) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, 130px, 0) scale(0.7) rotate(4deg);
+  }
+}
+
+@keyframes kitchenIngredientsToss {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 110px, 0) scale(0.55) rotate(-12deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-14px, -192px, 0) scale(1.02) rotate(8deg);
+  }
+  44% {
+    opacity: 1;
+    transform: translate3d(-22px, -222px, 0) scale(1.05) rotate(-10deg);
+  }
+  66% {
+    opacity: 1;
+    transform: translate3d(-10px, -184px, 0) scale(0.98) rotate(6deg);
+  }
+  82% {
+    opacity: 0.88;
+    transform: translate3d(2px, -95px, 0) scale(0.92) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, 135px, 0) scale(0.66) rotate(14deg);
+  }
+}
+
+.kitchen-pan-motion {
+  opacity: 0;
+  filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.28));
+  animation-name: kitchenPanToss;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.kitchen-spatula-motion {
+  opacity: 0;
+  filter: drop-shadow(0 8px 12px rgba(15, 23, 42, 0.24));
+  animation-name: kitchenSpatulaFlip;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.kitchen-pot-motion {
+  opacity: 0;
+  filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.26));
+  animation-name: kitchenPotSimmer;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.kitchen-ingredients-motion {
+  opacity: 0;
+  filter: drop-shadow(0 8px 12px rgba(15, 23, 42, 0.22));
+  animation-name: kitchenIngredientsToss;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes kitchenSmokeRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.45) rotate(-6deg);
+  }
+  22% {
+    opacity: 0.78;
+    transform: translate3d(calc(var(--smoke-drift-x, -20px) * 0.32), calc(var(--smoke-rise-y, -200px) * 0.28), 0) scale(1) rotate(5deg);
+  }
+  65% {
+    opacity: 0.45;
+    transform: translate3d(calc(var(--smoke-drift-x, -20px) * 0.8), calc(var(--smoke-rise-y, -200px) * 0.72), 0) scale(1.65) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--smoke-drift-x, -20px), var(--smoke-rise-y, -200px), 0) scale(2.15) rotate(8deg);
+  }
+}
+
+.effect-kitchen-smoke {
+  opacity: 0;
+  animation-name: kitchenSmokeRise;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes kitchenSizzlePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.2);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sizzle-dx, 14px) * 0.5), calc(var(--sizzle-dy, -44px) * 0.65), 0) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sizzle-dx, 14px), var(--sizzle-dy, -44px), 0) scale(0.2);
+  }
+}
+
+.effect-kitchen-sizzle {
+  opacity: 0;
+  filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.75));
+  animation-name: kitchenSizzlePop;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
 @media print {
   .no-print {
     display: none !important;

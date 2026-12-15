@@ -51,7 +51,12 @@ import {
 } from '../utils/attendanceLogic';
 
 const PRIMARY_ADMIN_EMAIL = 'venkatpradeep993@gmail.com';
-const DEFAULT_LOGO = '/images/hotel-thavasi-emblem.jpg';
+const DEFAULT_LOGO =
+  '/assets/aistudio/Gemini_Generated_Image_91st0d91st0d91st_9fff1c20.png';
+const LEGACY_DEFAULT_LOGOS = new Set([
+  '/images/hotel-thavasi-emblem.jpg',
+  '/src/assets/images/hotel_thavasi_emblem_1797277740510.jpg',
+]);
 const QUERY_LIMIT = 5000;
 
 interface FirestoreDepartmentDoc {
@@ -197,10 +202,14 @@ async function fetchOwnerSettings(uid: string): Promise<AppSettings> {
       };
     }
     const data = snap.data() as FirestoreSettingsDoc;
+    const resolvedLogo =
+      !data.hotelLogo || LEGACY_DEFAULT_LOGOS.has(data.hotelLogo)
+        ? DEFAULT_LOGO
+        : data.hotelLogo;
     return {
       id: 1,
       hotelName: data.hotelName,
-      hotelLogo: data.hotelLogo || DEFAULT_LOGO,
+      hotelLogo: resolvedLogo,
       dailyIncentiveAmount: Number(data.dailyIncentiveAmount) || 0,
       reportingYearStartMonth: Number(data.reportingYearStartMonth) || 11,
       reportingYearEndMonth: Number(data.reportingYearEndMonth) || 10,

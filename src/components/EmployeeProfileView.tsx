@@ -22,6 +22,11 @@ import {
   MONTH_NAMES,
 } from '../utils/attendanceLogic';
 import { exportReportToPdf, exportToExcel } from '../utils/exporters';
+import type {
+  ActionEffectType,
+  EffectOrigin,
+} from '../utils/effectAnimations';
+import type { FoodAnimationCategory } from '../utils/shortcutsAndAnimations';
 import { EmployeeFormModal } from './EmployeeFormModal';
 
 interface EmployeeProfileViewProps {
@@ -31,6 +36,8 @@ interface EmployeeProfileViewProps {
   departments: DepartmentItem[];
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
+  onTriggerActionEffect?: (type: ActionEffectType, origin?: EffectOrigin) => void;
 }
 
 export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
@@ -40,6 +47,8 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
   departments,
   onNavigate,
   onNotify,
+  onTriggerFoodAnimation,
+  onTriggerActionEffect,
 }) => {
   const today = getTodayIsoDate();
   const [todayY, todayM] = today.split('-').map(Number);
@@ -488,7 +497,16 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={(e) => {
+              if (tab.id === 'yearly') {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onTriggerActionEffect?.('INCENTIVE', {
+                  x: rect.left + rect.width / 2,
+                  y: rect.top + rect.height / 2,
+                });
+              }
+              setActiveTab(tab.id);
+            }}
             className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-[#0B192C] text-white'
@@ -938,6 +956,8 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
         open={editOpen}
         departments={departments}
         editingEmployee={emp}
+        onTriggerFoodAnimation={onTriggerFoodAnimation}
+        onTriggerActionEffect={onTriggerActionEffect}
         onClose={() => setEditOpen(false)}
         onSaved={() => {
           onNotify('success', 'Employee profile updated.');
