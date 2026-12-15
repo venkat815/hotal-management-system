@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
+import {
+  registerSaveHandler,
+  type SaveHandlerResult,
+} from '../lib/saveRegistry';
 import type { DepartmentItem, EmployeeRow } from '../types/app';
 import { getTodayIsoDate } from '../utils/attendanceLogic';
+import {
+  detectFoodCategoryFromDepartment,
+  type FoodAnimationCategory,
+} from '../utils/shortcutsAndAnimations';
 
 interface EmployeeFormModalProps {
   open: boolean;
@@ -11,6 +19,7 @@ interface EmployeeFormModalProps {
   editingEmployee?: EmployeeRow | null;
   onClose: () => void;
   onSaved: (employee: EmployeeRow, isEdit: boolean) => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
 }
 
 export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
@@ -20,6 +29,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
   editingEmployee,
   onClose,
   onSaved,
+  onTriggerFoodAnimation,
 }) => {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
@@ -52,22 +62,22 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
     }
   }, [open, editingEmployee, defaultDepartmentId, departments]);
 
-  if (!open) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performSave = useCallback(async (): Promise<SaveHandlerResult> => {
     setError(null);
     if (name.trim().length < 2) {
-      setError('Employee name must be at least 2 characters.');
-      return;
+      const msg = 'Employee name must be at least 2 characters.';
+      setError(msg);
+      return { status: 'error', message: msg };
     }
     if (!/^[0-9+\-\s]{7,18}$/.test(mobile.trim())) {
-      setError('Please enter a valid mobile number (7–18 digits).');
-      return;
+      const msg = 'Please enter a valid mobile number (7–18 digits).';
+      setError(msg);
+      return { status: 'error', message: msg };
     }
     if (!departmentId) {
-      setError('Please select a department.');
-      return;
+      const msg = 'Please select a department.';
+      setError(msg);
+      return { status: 'error', message: msg };
     }
 
     setSubmitting(true);
@@ -97,10 +107,60 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
         onSaved(res.employee, false);
       }
       onClose();
+      return { status: 'saved' };
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Unable to save employee.');
+      const msg =
+        err instanceof ApiError ? err.message : 'Unable to save employee.';
+      setError(msg);
+      return { status: 'error', message: msg };
     } finally {
       setSubmitting(false);
+    }
+  }, [
+    name,
+    mobile,
+    departmentId,
+    joiningDate,
+    address,
+    status,
+    editingEmployee,
+    onSaved,
+    onClose,
+  ]);
+
+  // Register high-priority Ctrl+S handler while modal is open
+  useEffect(() => {
+    if (!open) return;
+    return registerSaveHandler('employee-form-modal', performSave, 100);
+  }, [open, performSave]);
+
+  // Allow Escape key to close the modal
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, submitting, onClose]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await performSave();
+  };
+
+  const handleDepartmentChange = (nextDeptId: number) => {
+    setDepartmentId(nextDeptId);
+    const matched = departments.find((d) => d.id === nextDeptId);
+    const category =
+      detectFoodCategoryFromDepartment(matched?.code) ||
+      detectFoodCategoryFromDepartment(matched?.name);
+    if (category) {
+      onTriggerFoodAnimation?.(category);
     }
   };
 
@@ -120,7 +180,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
             <p className="text-xs text-slate-300 mt-0.5">
               {editingEmployee
                 ? `Employee ID: ${editingEmployee.employeeCode}`
-                : 'A unique Employee ID will be generated automatically.'}
+                : 'A unique Employee ID will be generated automatically. Press Ctrl+S to save.'}
             </p>
           </div>
           <button
@@ -155,6 +215,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                 id="emp-name"
                 type="text"
                 required
+                autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Karthik Sundaram"
@@ -191,7 +252,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
                 id="emp-dept"
                 required
                 value={departmentId}
-                onChange={(e) => setDepartmentId(Number(e.target.value))}
+                onChange={(e) => handleDepartmentChange(Number(e.target.value))}
                 className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0B192C]/20 focus:border-[#0B192C]"
               >
                 {departments.map((d) => (
@@ -268,6 +329,7 @@ export const EmployeeFormModal: React.FC<EmployeeFormModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
+              title="Save Employee (Ctrl+S)"
               className="px-5 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {submitting

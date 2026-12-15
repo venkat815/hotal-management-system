@@ -9,6 +9,7 @@ import type {
 import { DailyAttendanceView } from './DailyAttendanceView';
 import { EmployeeFormModal } from './EmployeeFormModal';
 import { EmployeesView } from './EmployeesView';
+import type { FoodAnimationCategory } from '../utils/shortcutsAndAnimations';
 
 interface DepartmentWorkspaceViewProps {
   department: DepartmentItem;
@@ -16,6 +17,7 @@ interface DepartmentWorkspaceViewProps {
   settings: AppSettings;
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
 }
 
 export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = ({
@@ -24,6 +26,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
   settings,
   onNavigate,
   onNotify,
+  onTriggerFoodAnimation,
 }) => {
   const [activeTab, setActiveTab] = useState<'attendance' | 'employees'>(
     'attendance',
@@ -104,6 +107,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
           onNavigate={onNavigate}
           onNotify={onNotify}
           onRequestAddEmployee={() => setAddModalOpen(true)}
+          onTriggerFoodAnimation={onTriggerFoodAnimation}
           refreshSignal={refreshSignal}
         />
       ) : (
@@ -114,6 +118,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
           fixedDepartment={department}
           onNavigate={onNavigate}
           onNotify={onNotify}
+          onTriggerFoodAnimation={onTriggerFoodAnimation}
         />
       )}
 
@@ -121,6 +126,7 @@ export const DepartmentWorkspaceView: React.FC<DepartmentWorkspaceViewProps> = (
         open={addModalOpen}
         departments={departments}
         defaultDepartmentId={department.id}
+        onTriggerFoodAnimation={onTriggerFoodAnimation}
         onClose={() => setAddModalOpen(false)}
         onSaved={handleEmployeeSaved}
       />

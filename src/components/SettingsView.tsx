@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   KeyRound,
@@ -7,6 +7,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
+import {
+  registerSaveHandler,
+  type SaveHandlerResult,
+} from '../lib/saveRegistry';
 import type { AdminUser, AppSettings, DepartmentItem } from '../types/app';
 import { MONTH_NAMES } from '../utils/attendanceLogic';
 
@@ -56,6 +60,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
+  const hasUnsavedChanges =
+    hotelName !== settings.hotelName ||
+    hotelLogo !== settings.hotelLogo ||
+    dailyIncentiveAmount !== settings.dailyIncentiveAmount ||
+    startMonth !== settings.reportingYearStartMonth ||
+    endMonth !== settings.reportingYearEndMonth ||
+    dateFormat !== settings.dateFormat ||
+    currencySymbol !== settings.currencySymbol ||
+    deptEdits.some((d) => {
+      const orig = departments.find((o) => o.id === d.id);
+      return orig && orig.name !== d.name;
+    });
+
   useEffect(() => {
     setHotelName(settings.hotelName);
     setHotelLogo(settings.hotelLogo);
@@ -79,59 +96,90 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setEndMonth(derivedEnd);
   };
 
+  const performSaveSettings = useCallback(
+    async (options?: { fromShortcut?: boolean }): Promise<SaveHandlerResult> => {
+      if (options?.fromShortcut && !hasUnsavedChanges) {
+        return { status: 'skipped' };
+      }
+
+      const trimmedLogo = hotelLogo.trim() || DEFAULT_LOGO;
+      if (trimmedLogo.length > 500) {
+        const msg =
+          'Logo URL must be 500 characters or fewer. Please use a hosted image URL or the default crest.';
+        if (!options?.fromShortcut) onNotify('error', msg);
+        return { status: 'error', message: msg };
+      }
+      if (
+        !trimmedLogo.startsWith('/') &&
+        !trimmedLogo.startsWith('https://') &&
+        !trimmedLogo.startsWith('http://')
+      ) {
+        const msg = 'Logo URL must start with "/", "https://", or "http://".';
+        if (!options?.fromShortcut) onNotify('error', msg);
+        return { status: 'error', message: msg };
+      }
+
+      setSavingSettings(true);
+      try {
+        const res = await apiRequest<{
+          settings: AppSettings;
+          departments: DepartmentItem[];
+        }>('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            hotelName,
+            hotelLogo: trimmedLogo,
+            dailyIncentiveAmount,
+            reportingYearStartMonth: startMonth,
+            reportingYearEndMonth: endMonth,
+            dateFormat,
+            currencySymbol,
+            departments: deptEdits,
+          }),
+        });
+        onUpdated(res.settings, res.departments);
+        if (!options?.fromShortcut) {
+          onNotify(
+            'success',
+            'Hotel settings and department names saved to Cloud Firestore. Historical incentive records retain their original rates.',
+          );
+        }
+        return { status: 'saved' };
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.message : 'Failed to save settings.';
+        if (!options?.fromShortcut) onNotify('error', msg);
+        return { status: 'error', message: msg };
+      } finally {
+        setSavingSettings(false);
+      }
+    },
+    [
+      hasUnsavedChanges,
+      hotelName,
+      hotelLogo,
+      dailyIncentiveAmount,
+      startMonth,
+      endMonth,
+      dateFormat,
+      currencySymbol,
+      deptEdits,
+      onUpdated,
+      onNotify,
+    ],
+  );
+
+  useEffect(() => {
+    return registerSaveHandler(
+      'settings-view',
+      () => performSaveSettings({ fromShortcut: true }),
+      50,
+    );
+  }, [performSaveSettings]);
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedLogo = hotelLogo.trim() || DEFAULT_LOGO;
-    if (trimmedLogo.length > 500) {
-      onNotify(
-        'error',
-        'Logo URL must be 500 characters or fewer. Please use a hosted image URL or the default crest.',
-      );
-      return;
-    }
-    if (
-      !trimmedLogo.startsWith('/') &&
-      !trimmedLogo.startsWith('https://') &&
-      !trimmedLogo.startsWith('http://')
-    ) {
-      onNotify(
-        'error',
-        'Logo URL must start with "/", "https://", or "http://".',
-      );
-      return;
-    }
-
-    setSavingSettings(true);
-    try {
-      const res = await apiRequest<{
-        settings: AppSettings;
-        departments: DepartmentItem[];
-      }>('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          hotelName,
-          hotelLogo: trimmedLogo,
-          dailyIncentiveAmount,
-          reportingYearStartMonth: startMonth,
-          reportingYearEndMonth: endMonth,
-          dateFormat,
-          currencySymbol,
-          departments: deptEdits,
-        }),
-      });
-      onUpdated(res.settings, res.departments);
-      onNotify(
-        'success',
-        'Hotel settings and department names saved to Cloud Firestore. Historical incentive records retain their original rates.',
-      );
-    } catch (err) {
-      onNotify(
-        'error',
-        err instanceof ApiError ? err.message : 'Failed to save settings.',
-      );
-    } finally {
-      setSavingSettings(false);
-    }
+    await performSaveSettings({ fromShortcut: false });
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {

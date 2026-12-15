@@ -32,12 +32,14 @@ import {
   getTodayIsoDate,
 } from '../utils/attendanceLogic';
 import { EmployeeFormModal } from './EmployeeFormModal';
+import type { FoodAnimationCategory } from '../utils/shortcutsAndAnimations';
 
 interface DashboardViewProps {
   settings: AppSettings;
   departments: DepartmentItem[];
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -45,6 +47,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   departments,
   onNavigate,
   onNotify,
+  onTriggerFoodAnimation,
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayIsoDate());
   const [data, setData] = useState<DashboardPayload | null>(null);
@@ -112,6 +115,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => setAddModalOpen(true)}
+            title="Add Employee (Ctrl+A)"
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#0B192C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
@@ -467,6 +471,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <EmployeeFormModal
         open={addModalOpen}
         departments={departments}
+        onTriggerFoodAnimation={onTriggerFoodAnimation}
         onClose={() => setAddModalOpen(false)}
         onSaved={handleEmployeeAdded}
       />

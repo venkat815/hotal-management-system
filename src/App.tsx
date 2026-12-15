@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AppShell } from './components/AppShell';
 import { BackupRestoreView } from './components/BackupRestoreView';
@@ -11,9 +11,14 @@ import { DailyAttendanceView } from './components/DailyAttendanceView';
 import { DailyReportView } from './components/DailyReportView';
 import { DashboardView } from './components/DashboardView';
 import { DepartmentWorkspaceView } from './components/DepartmentWorkspaceView';
+import { EmployeeFormModal } from './components/EmployeeFormModal';
 import { EmployeeProfileView } from './components/EmployeeProfileView';
 import { EmployeesView } from './components/EmployeesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import {
+  FoodBurstOverlay,
+  type FoodBurstEvent,
+} from './components/FoodBurstOverlay';
 import { IndividualReportsHubView } from './components/IndividualReportsHubView';
 import { LoginPage } from './components/LoginPage';
 import { MonthlyReportView } from './components/MonthlyReportView';
@@ -25,12 +30,19 @@ import {
   ensureUserWorkspace,
   getSettingsAndDepartments,
 } from './lib/firestoreService';
+import { triggerGlobalSaveHandlers } from './lib/saveRegistry';
 import type {
   ActiveRoute,
   AdminUser,
   AppSettings,
   DepartmentItem,
+  EmployeeRow,
 } from './types/app';
+import {
+  detectFoodCategoryFromDepartment,
+  resolveGlobalShortcutAction,
+  type FoodAnimationCategory,
+} from './utils/shortcutsAndAnimations';
 
 const DEFAULT_SETTINGS: AppSettings = {
   id: 1,
@@ -91,6 +103,12 @@ function AppContent() {
   const [route, setRoute] = useState<ActiveRoute>({ page: 'dashboard' });
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
+  const [foodBurst, setFoodBurst] = useState<FoodBurstEvent | null>(null);
+  const [globalAddModalOpen, setGlobalAddModalOpen] = useState(false);
+
+  const foodBurstSeqRef = useRef(0);
+  const lastFoodSelectionRef = useRef<FoodAnimationCategory | null>(null);
+  const savingShortcutRef = useRef(false);
 
   const notify = useCallback((type: 'success' | 'error', text: string) => {
     const id = Date.now();
@@ -100,17 +118,40 @@ function AppContent() {
     }, 4500);
   }, []);
 
-  const navigateTo = useCallback((next: ActiveRoute) => {
-    setRoute(next);
+  const triggerFoodAnimation = useCallback((category: FoodAnimationCategory) => {
+    foodBurstSeqRef.current += 1;
+    lastFoodSelectionRef.current = category;
+    setFoodBurst({ burstId: foodBurstSeqRef.current, category });
     try {
-      const targetPath = getRoutePath(next);
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState(null, '', targetPath);
-      }
+      window.localStorage.setItem('ht_last_food_selection', category);
     } catch {
-      // Ignore history errors in restricted iframe contexts
+      // Ignore storage restrictions
     }
   }, []);
+
+  const navigateTo = useCallback(
+    (next: ActiveRoute) => {
+      setRoute(next);
+      if (next.page === 'department') {
+        const matchedDept = departments.find((d) => d.code === next.departmentCode);
+        const category =
+          detectFoodCategoryFromDepartment(next.departmentCode) ||
+          detectFoodCategoryFromDepartment(matchedDept?.name);
+        if (category) {
+          triggerFoodAnimation(category);
+        }
+      }
+      try {
+        const targetPath = getRoutePath(next);
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState(null, '', targetPath);
+        }
+      } catch {
+        // Ignore history errors in restricted iframe contexts
+      }
+    },
+    [departments, triggerFoodAnimation],
+  );
 
   const syncAuthPath = useCallback((mode: 'login' | 'register' | 'forgot') => {
     try {
@@ -224,6 +265,73 @@ function AppContent() {
     setDepartments(res.departments);
   }, []);
 
+  // Global keyboard shortcuts: Ctrl+A (Add Employee) & Ctrl+S (Save All Data)
+  useEffect(() => {
+    const handleKeyDown = async (event: KeyboardEvent) => {
+      const action = resolveGlobalShortcutAction(event, {
+        isAuthenticated: Boolean(user),
+      });
+
+      if (action === 'OPEN_ADD_EMPLOYEE') {
+        event.preventDefault();
+        event.stopPropagation();
+        setGlobalAddModalOpen(true);
+        return;
+      }
+
+      if (action === 'SAVE_ALL') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (savingShortcutRef.current) return;
+        savingShortcutRef.current = true;
+        try {
+          try {
+            window.localStorage.setItem(
+              'ht_workspace_snapshot',
+              JSON.stringify({
+                lastFoodSelection: lastFoodSelectionRef.current,
+                activeRoute: route.page,
+                savedAt: new Date().toISOString(),
+              }),
+            );
+          } catch {
+            // Ignore storage restrictions
+          }
+
+          const result = await triggerGlobalSaveHandlers();
+          if (!result.ok) {
+            notify(
+              'error',
+              result.errorMessage || 'Failed to save data. Please check your entries.',
+            );
+          } else {
+            notify('success', 'Data Saved Successfully!');
+          }
+        } finally {
+          savingShortcutRef.current = false;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [user, route.page, notify]);
+
+  const handleGlobalEmployeeSaved = useCallback(
+    (emp: EmployeeRow, isEdit: boolean) => {
+      notify(
+        'success',
+        isEdit
+          ? `Updated ${emp.name} (${emp.employeeCode}).`
+          : `Added ${emp.name} (${emp.employeeCode}) to ${emp.departmentName}.`,
+      );
+      setDataVersion((v) => v + 1);
+    },
+    [notify],
+  );
+
   const handleLogout = async () => {
     try {
       await firebaseLogOut();
@@ -232,6 +340,8 @@ function AppContent() {
     }
     setUser(null);
     setUnverifiedFirebaseUser(null);
+    setGlobalAddModalOpen(false);
+    setFoodBurst(null);
     setRoute({ page: 'dashboard' });
     syncAuthPath('login');
     notify('success', 'Signed out securely.');
@@ -307,6 +417,7 @@ function AppContent() {
             departments={departments}
             onNavigate={navigateTo}
             onNotify={notify}
+            onTriggerFoodAnimation={triggerFoodAnimation}
           />
         );
       case 'department': {
@@ -328,6 +439,7 @@ function AppContent() {
             settings={settings}
             onNavigate={navigateTo}
             onNotify={notify}
+            onTriggerFoodAnimation={triggerFoodAnimation}
           />
         );
       }
@@ -339,6 +451,7 @@ function AppContent() {
             departments={departments}
             onNavigate={navigateTo}
             onNotify={notify}
+            onTriggerFoodAnimation={triggerFoodAnimation}
           />
         );
       case 'daily-attendance':
@@ -351,6 +464,7 @@ function AppContent() {
             initialDate={route.date}
             onNavigate={navigateTo}
             onNotify={notify}
+            onTriggerFoodAnimation={triggerFoodAnimation}
           />
         );
       case 'individual-reports':
@@ -437,6 +551,11 @@ function AppContent() {
     }
   };
 
+  const activeDepartmentId =
+    route.page === 'department'
+      ? departments.find((d) => d.code === route.departmentCode)?.id
+      : undefined;
+
   return (
     <>
       <AppShell
@@ -449,6 +568,22 @@ function AppContent() {
       >
         {renderMainPage()}
       </AppShell>
+      <EmployeeFormModal
+        open={globalAddModalOpen}
+        departments={departments}
+        defaultDepartmentId={activeDepartmentId}
+        onTriggerFoodAnimation={triggerFoodAnimation}
+        onClose={() => setGlobalAddModalOpen(false)}
+        onSaved={handleGlobalEmployeeSaved}
+      />
+      <FoodBurstOverlay
+        burst={foodBurst}
+        onComplete={(completedId) =>
+          setFoodBurst((current) =>
+            current?.burstId === completedId ? null : current,
+          )
+        }
+      />
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </>
   );

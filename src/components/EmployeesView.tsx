@@ -16,6 +16,10 @@ import type {
   EmployeeRow,
 } from '../types/app';
 import { formatCurrency, formatDisplayDate } from '../utils/attendanceLogic';
+import {
+  detectFoodCategoryFromDepartment,
+  type FoodAnimationCategory,
+} from '../utils/shortcutsAndAnimations';
 import { ConfirmDialog } from './ConfirmDialog';
 import { EmployeeFormModal } from './EmployeeFormModal';
 
@@ -25,6 +29,7 @@ interface EmployeesViewProps {
   fixedDepartment?: DepartmentItem;
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
 }
 
 export const EmployeesView: React.FC<EmployeesViewProps> = ({
@@ -33,6 +38,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
   fixedDepartment,
   onNavigate,
   onNotify,
+  onTriggerFoodAnimation,
 }) => {
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,7 +201,17 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
             <select
               id="filter-department"
               value={selectedDeptId}
-              onChange={(e) => setSelectedDeptId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedDeptId(nextId);
+                if (nextId) {
+                  const dept = departments.find((d) => String(d.id) === nextId);
+                  const cat =
+                    detectFoodCategoryFromDepartment(dept?.code) ||
+                    detectFoodCategoryFromDepartment(dept?.name);
+                  if (cat) onTriggerFoodAnimation?.(cat);
+                }
+              }}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0B192C]"
             >
               <option value="">All Departments</option>
@@ -390,6 +406,7 @@ export const EmployeesView: React.FC<EmployeesViewProps> = ({
         departments={departments}
         defaultDepartmentId={fixedDepartment?.id}
         editingEmployee={editingEmp}
+        onTriggerFoodAnimation={onTriggerFoodAnimation}
         onClose={() => {
           setModalOpen(false);
           setEditingEmp(null);

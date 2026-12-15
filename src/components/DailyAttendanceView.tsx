@@ -7,6 +7,10 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { apiRequest, ApiError } from '../lib/api';
+import {
+  registerSaveHandler,
+  type SaveHandlerResult,
+} from '../lib/saveRegistry';
 import type {
   ActiveRoute,
   AppSettings,
@@ -20,6 +24,10 @@ import {
   getTodayIsoDate,
   type AttendanceStatus,
 } from '../utils/attendanceLogic';
+import {
+  detectFoodCategoryFromDepartment,
+  type FoodAnimationCategory,
+} from '../utils/shortcutsAndAnimations';
 
 interface DailyAttendanceViewProps {
   settings: AppSettings;
@@ -30,6 +38,7 @@ interface DailyAttendanceViewProps {
   onNavigate: (route: ActiveRoute) => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
   onRequestAddEmployee?: () => void;
+  onTriggerFoodAnimation?: (category: FoodAnimationCategory) => void;
   refreshSignal?: number;
 }
 
@@ -42,6 +51,7 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
   onNavigate,
   onNotify,
   onRequestAddEmployee,
+  onTriggerFoodAnimation,
   refreshSignal = 0,
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(
@@ -176,53 +186,97 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
     setDirty(true);
   };
 
-  const handleSaveAttendance = async () => {
-    if (!sheet) return;
-    const recordsToSave = sheet.rows
-      .filter((r) => {
-        const st = draftStatuses[r.employeeId];
-        return st === 'PRESENT' || st === 'LEAVE' || st === 'ABSENT';
-      })
-      .map((r) => ({
-        employeeId: r.employeeId,
-        status: draftStatuses[r.employeeId] as AttendanceStatus,
-        notes: draftNotes[r.employeeId] || '',
-      }));
+  const performSaveAttendance = useCallback(
+    async (options?: {
+      fromShortcut?: boolean;
+    }): Promise<SaveHandlerResult> => {
+      if (!sheet) return { status: 'skipped' };
+      const recordsToSave = sheet.rows
+        .filter((r) => {
+          const st = draftStatuses[r.employeeId];
+          return st === 'PRESENT' || st === 'LEAVE' || st === 'ABSENT';
+        })
+        .map((r) => ({
+          employeeId: r.employeeId,
+          status: draftStatuses[r.employeeId] as AttendanceStatus,
+          notes: draftNotes[r.employeeId] || '',
+        }));
 
-    if (recordsToSave.length === 0) {
-      onNotify(
-        'error',
-        'Please mark at least one employee as Present, Leave, or Absent before saving.',
-      );
-      return;
-    }
+      if (recordsToSave.length === 0) {
+        if (options?.fromShortcut) {
+          return { status: 'skipped' };
+        }
+        onNotify(
+          'error',
+          'Please mark at least one employee as Present, Leave, or Absent before saving.',
+        );
+        return {
+          status: 'error',
+          message:
+            'Please mark at least one employee as Present, Leave, or Absent before saving.',
+        };
+      }
 
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await apiRequest<{ savedCount: number; totalIncentive: number }>(
-        '/api/attendance/save',
-        {
+      if (options?.fromShortcut && !dirty) {
+        return { status: 'skipped' };
+      }
+
+      setSaving(true);
+      setError(null);
+      try {
+        const res = await apiRequest<{
+          savedCount: number;
+          totalIncentive: number;
+        }>('/api/attendance/save', {
           method: 'POST',
           body: JSON.stringify({
             date: selectedDate,
             records: recordsToSave,
           }),
-        },
-      );
-      onNotify(
-        'success',
-        `Saved attendance for ${res.savedCount} employee(s) on ${formatDisplayDate(selectedDate, settings.dateFormat)} · Total Incentive: ${formatCurrency(res.totalIncentive, settings.currencySymbol)}.`,
-      );
-      await loadSheet();
-    } catch (err) {
-      const msg =
-        err instanceof ApiError ? err.message : 'Failed to save attendance.';
-      setError(msg);
-      onNotify('error', msg);
-    } finally {
-      setSaving(false);
-    }
+        });
+        if (!options?.fromShortcut) {
+          onNotify(
+            'success',
+            `Saved attendance for ${res.savedCount} employee(s) on ${formatDisplayDate(selectedDate, settings.dateFormat)} · Total Incentive: ${formatCurrency(res.totalIncentive, settings.currencySymbol)}.`,
+          );
+        }
+        await loadSheet();
+        return { status: 'saved' };
+      } catch (err) {
+        const msg =
+          err instanceof ApiError ? err.message : 'Failed to save attendance.';
+        setError(msg);
+        if (!options?.fromShortcut) {
+          onNotify('error', msg);
+        }
+        return { status: 'error', message: msg };
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      sheet,
+      draftStatuses,
+      draftNotes,
+      dirty,
+      selectedDate,
+      settings.dateFormat,
+      settings.currencySymbol,
+      onNotify,
+      loadSheet,
+    ],
+  );
+
+  useEffect(() => {
+    return registerSaveHandler(
+      'daily-attendance-view',
+      () => performSaveAttendance({ fromShortcut: true }),
+      50,
+    );
+  }, [performSaveAttendance]);
+
+  const handleSaveAttendance = async () => {
+    await performSaveAttendance({ fromShortcut: false });
   };
 
   return (
@@ -268,7 +322,13 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
               type="button"
               role="tab"
               aria-selected={selectedDeptId === dept.id}
-              onClick={() => setSelectedDeptId(dept.id)}
+              onClick={() => {
+                setSelectedDeptId(dept.id);
+                const cat =
+                  detectFoodCategoryFromDepartment(dept.code) ||
+                  detectFoodCategoryFromDepartment(dept.name);
+                if (cat) onTriggerFoodAnimation?.(cat);
+              }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 selectedDeptId === dept.id
                   ? 'bg-[#0B192C] text-white'
@@ -329,6 +389,7 @@ export const DailyAttendanceView: React.FC<DailyAttendanceViewProps> = ({
             type="button"
             onClick={handleSaveAttendance}
             disabled={saving || loading || (sheet?.rows.length ?? 0) === 0}
+            title="Save Attendance (Ctrl+S)"
             className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-[#0B192C] rounded-lg hover:bg-[#13294B] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <Save className="w-4 h-4" />

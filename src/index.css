@@ -36,6 +36,44 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes foodPopFloatFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(28px, 120px, 0) scale(0.55) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-4px, calc(var(--food-peak-y, -135px) - 14px), 0) scale(1.06) rotate(var(--food-sway-deg, -4deg));
+  }
+  32% {
+    opacity: 1;
+    transform: translate3d(0px, var(--food-peak-y, -135px), 0) scale(0.98) rotate(calc(var(--food-sway-deg, -4deg) * -0.5));
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(-3px, calc(var(--food-peak-y, -135px) - 10px), 0) scale(1.02) rotate(var(--food-sway-deg, -4deg));
+  }
+  66% {
+    opacity: 1;
+    transform: translate3d(2px, calc(var(--food-peak-y, -135px) + 6px), 0) scale(1) rotate(0deg);
+  }
+  84% {
+    opacity: 0.85;
+    transform: translate3d(10px, 42px, 0) scale(0.92) rotate(calc(var(--food-sway-deg, -4deg) * -0.8));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(18px, 150px, 0) scale(0.68) rotate(0deg);
+  }
+}
+
+.food-pop-float-fall {
+  opacity: 0;
+  animation-name: foodPopFloatFall;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
 @media print {
   .no-print {
     display: none !important;
